@@ -89,7 +89,7 @@ final WeatherData mockWeatherData = WeatherData(
   condition: 'Parçalı Bulutlu',
   humidity: 65,
   feelsLike: 24,
-  windSpeed: '18 km/s',
+  windSpeed: '18 km/sa',
   uvIndex: 4,
   pressure: '1012 hPa',
   visibility: '10 km',
@@ -115,8 +115,6 @@ final WeatherData mockWeatherData = WeatherData(
     DailyForecast(day: 'Cmt', date: '26 Eki', high: 22, low: 15, condition: 'Bulutlu'),
     DailyForecast(day: 'Paz', date: '27 Eki', high: 25, low: 17, condition: 'Güneşli'),
     DailyForecast(day: 'Pzt', date: '28 Eki', high: 27, low: 18, condition: 'Güneşli'),
-    DailyForecast(day: 'Sal', date: '29 Eki', high: 23, low: 14, condition: 'Yağmurlu'),
-    DailyForecast(day: 'Çar', date: '30 Eki', high: 20, low: 12, condition: 'Bulutlu'),
   ],
 );
 

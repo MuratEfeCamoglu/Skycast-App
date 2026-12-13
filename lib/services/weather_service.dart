@@ -6,6 +6,7 @@ class WeatherService {
   // Derleme sırasında verilir: --dart-define-from-file=dart_defines.json
   static const String _apiKey = String.fromEnvironment('OWM_API_KEY');
   static const String _baseUrl = 'https://api.openweathermap.org/data/2.5';
+  static const Duration _timeout = Duration(seconds: 10);
 
   // Hava durumu ikonunu Türkçe durum stringine çevir
   static String _conditionFromIcon(String icon, String description) {
@@ -36,7 +37,7 @@ class WeatherService {
       '$_baseUrl/weather?q=${Uri.encodeComponent(city)}&appid=$_apiKey&units=metric&lang=tr',
     );
 
-    final currentResponse = await http.get(currentUrl);
+    final currentResponse = await http.get(currentUrl).timeout(_timeout);
     if (currentResponse.statusCode == 401) {
       throw Exception('401 Unauthorized: API key geçersiz veya henüz aktif değil.');
     }
@@ -54,7 +55,7 @@ class WeatherService {
       '$_baseUrl/forecast?q=${Uri.encodeComponent(city)}&appid=$_apiKey&units=metric&lang=tr&cnt=40',
     );
 
-    final forecastResponse = await http.get(forecastUrl);
+    final forecastResponse = await http.get(forecastUrl).timeout(_timeout);
     if (forecastResponse.statusCode != 200) {
       throw Exception('Tahmin verisi alınamadı');
     }
@@ -116,7 +117,7 @@ class WeatherService {
     final dailyList = <DailyForecast>[];
     int dayCount = 0;
     for (final entry in dailyMap.entries) {
-      if (dayCount >= 7) break;
+      if (dayCount >= 5) break;
       final dt = entry.value['dt'] as DateTime;
       dailyList.add(DailyForecast(
         day: dayCount == 0 ? 'Bugün' : _dayName(dt.weekday),
@@ -152,7 +153,7 @@ class WeatherService {
       condition: condition,
       humidity: (mainData['humidity'] as num).toInt(),
       feelsLike: (mainData['feels_like'] as num).round(),
-      windSpeed: '${windKmh.round()} km/s',
+      windSpeed: '${windKmh.round()} km/sa',
       uvIndex: 3, // UV index ayrı endpoint gerektirir, varsayılan
       pressure: '${mainData['pressure']} hPa',
       visibility: currentJson['visibility'] != null

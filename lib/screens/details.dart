@@ -40,7 +40,7 @@ class DetailsScreen extends StatelessWidget {
             ],
           ],
         ),
-        backgroundColor: Colors.white.withOpacity(0.9),
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
@@ -125,10 +125,10 @@ class DetailsScreen extends StatelessWidget {
             padding: EdgeInsets.only(bottom: i + 2 < metrics.length ? 12 : 0),
             child: Row(
               children: [
-                Expanded(child: DetailCard(item: metrics[i])),
+                Expanded(child: _DetailCard(item: metrics[i])),
                 const SizedBox(width: 12),
                 if (i + 1 < metrics.length)
-                  Expanded(child: DetailCard(item: metrics[i + 1]))
+                  Expanded(child: _DetailCard(item: metrics[i + 1]))
                 else
                   const Expanded(child: SizedBox.shrink()),
               ],
@@ -172,7 +172,7 @@ class _TemperatureHeader extends StatelessWidget {
         border: Border.all(color: const Color(0xFFF3F4F6)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -274,10 +274,10 @@ class _Badge extends StatelessWidget {
 // ==========================================
 // Detay Kartı
 // ==========================================
-class DetailCard extends StatelessWidget {
+class _DetailCard extends StatelessWidget {
   final _MetricItem item;
 
-  const DetailCard({super.key, required this.item});
+  const _DetailCard({required this.item});
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +289,7 @@ class DetailCard extends StatelessWidget {
         border: Border.all(color: const Color(0xFFF3F4F6)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.02),
+            color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 6,
             offset: const Offset(0, 2),
           )
@@ -377,7 +377,7 @@ class _MapDetailCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.06),
+              color: Colors.black.withValues(alpha: 0.06),
               blurRadius: 12,
               offset: const Offset(0, 4),
             )
@@ -405,7 +405,7 @@ class _MapDetailCard extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
-                      colors: [Colors.black.withOpacity(0.5), Colors.transparent],
+                      colors: [Colors.black.withValues(alpha: 0.5), Colors.transparent],
                     ),
                   ),
                 ),
@@ -419,7 +419,7 @@ class _MapDetailCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.25),
+                        color: Colors.white.withValues(alpha: 0.25),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(LucideIcons.compass, color: Colors.white, size: 18),
@@ -438,7 +438,7 @@ class _MapDetailCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
+                        color: Colors.white.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(LucideIcons.externalLink, color: Colors.white, size: 14),
@@ -492,7 +492,7 @@ class _DayForecastRow extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              idx == 0 ? 'Yarın' : day.day,
+              day.day,
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 15,

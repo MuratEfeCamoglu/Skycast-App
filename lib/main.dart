@@ -4,7 +4,7 @@ import 'models/weather_models.dart';
 import 'services/weather_service.dart';
 import 'screens/weatherscreen.dart';
 import 'screens/forecast.dart';
-import 'screens/locatins.dart';
+import 'screens/locations.dart';
 import 'screens/details.dart';
 
 void main() {
@@ -65,62 +65,54 @@ class _MainShellState extends State<MainShell> {
         _isLoading = false;
       });
     } catch (e) {
-      final msg = e.toString();
-      String userMsg;
-      if (msg.contains('API key tanımlı değil')) {
-        userMsg = '⚠️ API key tanımlı değil. Örnek veri gösteriliyor.';
-      } else if (msg.contains('401') || msg.contains('Unauthorized') || msg.contains('Invalid API')) {
-        userMsg = '⚠️ API key henüz aktif değil. Yeni key\'ler 1-2 saat içinde aktif olur.';
-      } else if (msg.contains('404') || msg.contains('bulunamadı')) {
-        userMsg = '❌ "$city" şehri bulunamadı. Şehir adını kontrol edin.';
-      } else if (msg.contains('SocketException') || msg.contains('network') || msg.contains('Failed host')) {
-        userMsg = '📡 İnternet bağlantısı yok. Örnek veri gösteriliyor.';
-      } else {
-        userMsg = '⚠️ Veri alınamadı: ${msg.length > 60 ? msg.substring(0, 60) : msg}';
-      }
       setState(() {
         _currentData = _currentData ?? mockWeatherData;
         _isLoading = false;
-        _errorMessage = userMsg;
+        _errorMessage = _errorText(e, city);
       });
     }
   }
 
-  Future<bool> _handleAddCity(String cityName) async {
-    if (cityName.trim().isEmpty) return false;
+  String _errorText(Object error, String city) {
+    final msg = error.toString();
+    if (msg.contains('API key tanımlı değil')) {
+      return '⚠️ API key tanımlı değil. Örnek veri gösteriliyor.';
+    }
+    if (msg.contains('401') || msg.contains('Unauthorized') || msg.contains('Invalid API')) {
+      return '⚠️ API key henüz aktif değil. Yeni key\'ler 1-2 saat içinde aktif olur.';
+    }
+    if (msg.contains('404') || msg.contains('bulunamadı')) {
+      return '❌ "$city" şehri bulunamadı. Şehir adını kontrol edin.';
+    }
+    if (msg.contains('SocketException') ||
+        msg.contains('network') ||
+        msg.contains('Failed host') ||
+        msg.contains('TimeoutException')) {
+      return '📡 Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.';
+    }
+    return '⚠️ Veri alınamadı: ${msg.length > 60 ? msg.substring(0, 60) : msg}';
+  }
+
+  /// Şehri ekler. Başarılıysa null, değilse kullanıcıya gösterilecek mesajı döner.
+  Future<String?> _handleAddCity(String cityName) async {
+    final query = cityName.trim();
+    if (query.isEmpty) return 'Lütfen bir şehir adı girin.';
     try {
-      final data = await WeatherService.fetchWeather(cityName.trim());
-      setState(() {
-        // Zaten eklenmiş mi kontrol et
-        final exists = savedLocations.any(
-          (l) => l.city.toLowerCase() == data.city.toLowerCase(),
-        );
-        if (!exists) {
-          savedLocations.add(SavedLocation(
-            city: data.city,
-            temp: data.temp,
-            condition: data.condition,
-          ));
-        }
-      });
-      return true;
-    } catch (_) {
-      // API key yoksa mock ile fallback
-      final trimmed = cityName.trim();
+      final data = await WeatherService.fetchWeather(query);
       final exists = savedLocations.any(
-        (l) => l.city.toLowerCase() == trimmed.toLowerCase(),
+        (l) => l.city.toLowerCase() == data.city.toLowerCase(),
       );
-      if (!exists && trimmed.isNotEmpty) {
-        setState(() {
-          savedLocations.add(SavedLocation(
-            city: trimmed,
-            temp: 20,
-            condition: 'Bilinmiyor',
-          ));
-        });
-        return true;
-      }
-      return false;
+      if (exists) return '"${data.city}" zaten listenizde.';
+      setState(() {
+        savedLocations.add(SavedLocation(
+          city: data.city,
+          temp: data.temp,
+          condition: data.condition,
+        ));
+      });
+      return null;
+    } catch (e) {
+      return _errorText(e, query);
     }
   }
 
@@ -196,7 +188,7 @@ class _MainShellState extends State<MainShell> {
         decoration: BoxDecoration(
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 20,
               offset: const Offset(0, -5),
             ),

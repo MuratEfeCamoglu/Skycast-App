@@ -39,7 +39,7 @@ class WeatherScreen extends StatelessWidget {
             ],
           ],
         ),
-        backgroundColor: Colors.white.withOpacity(0.9),
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
@@ -201,7 +201,7 @@ class _HourlyCard extends StatelessWidget {
         boxShadow: isHighlighted
             ? [
                 BoxShadow(
-                  color: Colors.blue.withOpacity(0.25),
+                  color: Colors.blue.withValues(alpha: 0.25),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 )
@@ -265,7 +265,7 @@ class _MapCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
+            color: Colors.black.withValues(alpha: 0.08),
             blurRadius: 12,
             offset: const Offset(0, 4),
           )
@@ -291,7 +291,7 @@ class _MapCard extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Colors.black.withOpacity(0.4)],
+                    colors: [Colors.transparent, Colors.black.withValues(alpha: 0.4)],
                   ),
                 ),
               ),
@@ -325,7 +325,7 @@ class _MapCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
                     elevation: 6,
-                    shadowColor: Colors.blue.withOpacity(0.4),
+                    shadowColor: Colors.blue.withValues(alpha: 0.4),
                   ),
                 ),
               ),
@@ -366,7 +366,7 @@ class WeatherHero extends StatelessWidget {
           icon,
           size: 60,
           color: Colors.white,
-          shadows: [Shadow(color: Colors.white.withOpacity(0.5), blurRadius: 15)],
+          shadows: [Shadow(color: Colors.white.withValues(alpha: 0.5), blurRadius: 15)],
         );
 
     if (c.contains('güneş') || c.contains('clear') || c.contains('sunny') || c.contains('açık')) {
@@ -408,7 +408,7 @@ class WeatherHero extends StatelessWidget {
         borderRadius: BorderRadius.circular(36),
         boxShadow: [
           BoxShadow(
-            color: Colors.blue.withOpacity(0.3),
+            color: Colors.blue.withValues(alpha: 0.3),
             blurRadius: 25,
             offset: const Offset(0, 12),
           )
@@ -422,7 +422,7 @@ class WeatherHero extends StatelessWidget {
               child: Image.network(
                 _getBgImage(data.condition),
                 fit: BoxFit.cover,
-                color: Colors.black.withOpacity(0.35),
+                color: Colors.black.withValues(alpha: 0.35),
                 colorBlendMode: BlendMode.darken,
                 errorBuilder: (_, __, ___) => Container(color: Colors.blue.shade700),
               ),
@@ -492,9 +492,9 @@ class WeatherHero extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withOpacity(0.15)),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
                   ),
                   child: Text(
                     'Hissedilen ${data.feelsLike}°',
@@ -513,7 +513,7 @@ class WeatherHero extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 12),
                   decoration: BoxDecoration(
                     border: Border(
-                      top: BorderSide(color: Colors.white.withOpacity(0.2)),
+                      top: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
                     ),
                   ),
                   child: Row(
@@ -586,7 +586,7 @@ class TemperatureChart extends StatelessWidget {
         border: Border.all(color: const Color(0xFFF3F4F6)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -663,8 +663,8 @@ class TemperatureChart extends StatelessWidget {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.blue.shade600.withOpacity(0.25),
-                          Colors.blue.shade600.withOpacity(0),
+                          Colors.blue.shade600.withValues(alpha: 0.25),
+                          Colors.blue.shade600.withValues(alpha: 0),
                         ],
                       ),
                     ),
@@ -734,7 +734,7 @@ class DetailCard extends StatelessWidget {
         border: Border.all(color: const Color(0xFFF3F4F6)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.02),
+            color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 8,
             offset: const Offset(0, 2),
           )

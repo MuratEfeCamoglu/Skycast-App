@@ -10,7 +10,8 @@ import '../models/weather_models.dart';
 class LocationsScreen extends StatefulWidget {
   final List<SavedLocation> savedLocations;
   final Function(String) onSelectCity;
-  final Future<bool> Function(String) onAddCity;
+  /// Başarılıysa null, değilse hata mesajı döner.
+  final Future<String?> Function(String) onAddCity;
 
   const LocationsScreen({
     super.key,
@@ -48,12 +49,12 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
     setState(() => _isSearching = true);
 
-    final success = await widget.onAddCity(query);
+    final error = await widget.onAddCity(query);
 
     if (!mounted) return;
     setState(() => _isSearching = false);
 
-    if (success) {
+    if (error == null) {
       _searchController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -64,10 +65,10 @@ class _LocationsScreenState extends State<LocationsScreen> {
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Şehir bulunamadı veya zaten eklenmiş. Tekrar deneyin.'),
+        SnackBar(
+          content: Text(error),
           backgroundColor: Colors.redAccent,
-          duration: Duration(seconds: 3),
+          duration: const Duration(seconds: 3),
         ),
       );
     }
@@ -120,7 +121,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
             letterSpacing: -0.5,
           ),
         ),
-        backgroundColor: Colors.white.withOpacity(0.9),
+        backgroundColor: Colors.white.withValues(alpha: 0.9),
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
@@ -142,7 +143,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   border: Border.all(color: const Color(0xFFF3F4F6)),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.03),
+                      color: Colors.black.withValues(alpha: 0.03),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     )
@@ -288,7 +289,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                                     border: Border.all(color: const Color(0xFFF3F4F6)),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withOpacity(0.02),
+                                        color: Colors.black.withValues(alpha: 0.02),
                                         blurRadius: 4,
                                         offset: const Offset(0, 2),
                                       )
@@ -360,7 +361,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.blue.withOpacity(0.2),
+                      color: Colors.blue.withValues(alpha: 0.2),
                       blurRadius: 15,
                       offset: const Offset(0, 8),
                     )
@@ -475,7 +476,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 13),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         elevation: 3,
-                        shadowColor: Colors.blue.withOpacity(0.3),
+                        shadowColor: Colors.blue.withValues(alpha: 0.3),
                       ),
                     ),
                   ],

@@ -18,7 +18,7 @@ Gerçek zamanlı hava durumu verilerini şık ve modern bir arayüzle sunan Flut
 ## ✨ Özellikler
 
 - 🌡️ **Anlık Hava Durumu** — Sıcaklık, hissedilen sıcaklık, nem, rüzgar hızı ve yönü
-- 📅 **7 Günlük Tahmin** — Günlük en yüksek/en düşük sıcaklık ve hava durumu
+- 📅 **5 Günlük Tahmin** — Günlük en yüksek/en düşük sıcaklık ve hava durumu
 - ⏱️ **Saatlik Tahmin** — 24 saatlik grafik ve kartlı gösterim
 - 📊 **Sıcaklık Grafiği** — `fl_chart` ile çizgi grafik görselleştirme
 - 📍 **Konum Yönetimi** — Birden fazla şehir ekleme, kaydetme ve kaldırma
@@ -34,7 +34,7 @@ Gerçek zamanlı hava durumu verilerini şık ve modern bir arayüzle sunan Flut
 | Ekran | Açıklama |
 |-------|----------|
 | **Bugün** | Ana ekran — anlık hava durumu, saatlik tahmin, sıcaklık grafiği ve detay kartları |
-| **Tahmin** | 7 günlük tahmin listesi ve günlük özet kartı |
+| **Tahmin** | 5 günlük tahmin listesi ve günlük özet kartı |
 | **Konumlar** | Kaydedilen şehirler, şehir arama ve ekleme paneli |
 | **Detaylar** | Nem, basınç, UV indeksi, görüş, rüzgar gibi meteorolojik detaylar |
 
@@ -74,8 +74,8 @@ lib/
 │   └── weather_service.dart   # OpenWeatherMap API entegrasyonu
 └── screens/
     ├── weatherscreen.dart     # Ana ekran (Bugün)
-    ├── forecast.dart          # 7 günlük tahmin ekranı
-    ├── locatins.dart          # Konum yönetim ekranı
+    ├── forecast.dart          # 5 günlük tahmin ekranı
+    ├── locations.dart         # Konum yönetim ekranı
     └── details.dart           # Meteorolojik detay ekranı
 ```
 
@@ -129,7 +129,7 @@ flutter build apk --release --dart-define-from-file=dart_defines.json
 
 | Bugün | Tahmin | Konumlar | Detaylar |
 |-------|--------|----------|----------|
-| Anlık sıcaklık ve hava durumu | 7 günlük liste | Şehir ekleme ve yönetim | Meteorolojik detaylar |
+| Anlık sıcaklık ve hava durumu | 5 günlük liste | Şehir ekleme ve yönetim | Meteorolojik detaylar |
 
 ---
 
