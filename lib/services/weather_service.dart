@@ -1,188 +1,281 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:http/http.dart' as http;
+
+import '../core/formatters.dart';
+import '../core/weather_condition.dart';
+import '../core/weather_exception.dart';
 import '../models/weather_models.dart';
 
 class WeatherService {
+  WeatherService({http.Client? client, String? apiKey})
+    : _client = client ?? http.Client(),
+      _apiKey = apiKey ?? _envApiKey;
+
   // Derleme sırasında verilir: --dart-define-from-file=dart_defines.json
-  static const String _apiKey = String.fromEnvironment('OWM_API_KEY');
-  static const String _baseUrl = 'https://api.openweathermap.org/data/2.5';
+  static const String _envApiKey = String.fromEnvironment('OWM_API_KEY');
+  static const String _owmHost = 'api.openweathermap.org';
   static const Duration _timeout = Duration(seconds: 10);
 
-  // Hava durumu ikonunu Türkçe durum stringine çevir
-  static String _conditionFromIcon(String icon, String description) {
-    if (icon.startsWith('01')) return 'Güneşli';
-    if (icon.startsWith('02') || icon.startsWith('03')) return 'Parçalı Bulutlu';
-    if (icon.startsWith('04')) return 'Bulutlu';
-    if (icon.startsWith('09') || icon.startsWith('10')) return 'Yağmurlu';
-    if (icon.startsWith('11')) return 'Fırtınalı';
-    if (icon.startsWith('13')) return 'Karlı';
-    if (icon.startsWith('50')) return 'Sisli';
-    return description;
+  final http.Client _client;
+  final String _apiKey;
+
+  /// Geçerli bir key var mı? Örnek dosyadaki yer tutucu da "yok" sayılır.
+  bool get hasApiKey => _apiKey.isNotEmpty && !_apiKey.startsWith('BURAYA');
+
+  /// İsimden konum adayları (OWM Geocoding). Bulunamazsa [CityNotFoundException].
+  Future<List<GeoPlace>> searchPlaces(String query) async {
+    if (!hasApiKey) throw const NoApiKeyException();
+    final json =
+        await _get(
+              Uri.https(_owmHost, '/geo/1.0/direct', {
+                'q': query,
+                'limit': '5',
+                'appid': _apiKey,
+              }),
+              notFoundName: query,
+            )
+            as List<dynamic>;
+    final places = <String, GeoPlace>{};
+    for (final item in json.cast<Map<String, dynamic>>()) {
+      final localNames = item['local_names'] as Map<String, dynamic>?;
+      final place = GeoPlace(
+        name: (localNames?['tr'] as String?) ?? item['name'] as String,
+        lat: (item['lat'] as num).toDouble(),
+        lon: (item['lon'] as num).toDouble(),
+        country: item['country'] as String? ?? '',
+        state: item['state'] as String? ?? '',
+      );
+      places.putIfAbsent(place.id, () => place);
+    }
+    if (places.isEmpty) throw CityNotFoundException(query);
+    return places.values.toList();
   }
 
-  // Gün adını döndür (Türkçe)
-  static String _dayName(int weekday) {
-    const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-    return days[(weekday - 1) % 7];
+  /// Konumun güncel durumu, 3 saatlik tahmini ve UV indeksi.
+  Future<WeatherData> fetchWeather(GeoPlace place) async {
+    if (!hasApiKey) throw const NoApiKeyException();
+    Uri owm(String path) => Uri.https(_owmHost, '/data/2.5/$path', {
+      'lat': '${place.lat}',
+      'lon': '${place.lon}',
+      'appid': _apiKey,
+      'units': 'metric',
+      'lang': 'tr',
+    });
+    final results = await Future.wait([
+      _get(owm('weather'), notFoundName: place.name),
+      _get(owm('forecast'), notFoundName: place.name),
+      _fetchUv(place),
+    ]);
+    return parseWeather(
+      place: place,
+      current: results[0] as Map<String, dynamic>,
+      forecast: results[1] as Map<String, dynamic>,
+      uvIndex: results[2] as int?,
+    );
   }
 
-  // Şehir adına göre güncel hava durumu ve tahmin verisi çek
-  static Future<WeatherData> fetchWeather(String city) async {
-    if (_apiKey.isEmpty) {
-      throw Exception('API key tanımlı değil');
+  /// UV, OWM'nin ücretsiz planında yok; anahtarsız Open-Meteo'dan alınır.
+  /// Başarısız olursa hava durumunu engellemez, null döner.
+  Future<int?> _fetchUv(GeoPlace place) async {
+    try {
+      final json =
+          await _get(
+                Uri.https('api.open-meteo.com', '/v1/forecast', {
+                  'latitude': '${place.lat}',
+                  'longitude': '${place.lon}',
+                  'current': 'uv_index',
+                  'daily': 'uv_index_max',
+                  'timezone': 'auto',
+                  'forecast_days': '1',
+                }),
+              )
+              as Map<String, dynamic>;
+      final current =
+          (json['current'] as Map<String, dynamic>?)?['uv_index'] as num?;
+      final dailyMax =
+          ((json['daily'] as Map<String, dynamic>?)?['uv_index_max'] as List?)
+                  ?.first
+              as num?;
+      return (current ?? dailyMax)?.round();
+    } catch (_) {
+      return null;
     }
+  }
 
-    // 1. Güncel Hava Durumu
-    final currentUrl = Uri.parse(
-      '$_baseUrl/weather?q=${Uri.encodeComponent(city)}&appid=$_apiKey&units=metric&lang=tr',
-    );
-
-    final currentResponse = await http.get(currentUrl).timeout(_timeout);
-    if (currentResponse.statusCode == 401) {
-      throw Exception('401 Unauthorized: API key geçersiz veya henüz aktif değil.');
+  /// GET atar, JSON gövdesini döner; hataları [WeatherException]'a çevirir.
+  Future<dynamic> _get(Uri url, {String? notFoundName}) async {
+    final http.Response response;
+    try {
+      response = await _client.get(url).timeout(_timeout);
+    } on TimeoutException {
+      throw const NetworkException();
+    } on SocketException {
+      throw const NetworkException();
+    } on http.ClientException {
+      throw const NetworkException();
     }
-    if (currentResponse.statusCode == 404) {
-      throw Exception('404 bulunamadı: $city');
+    switch (response.statusCode) {
+      case 200:
+        // Charset başlığına güvenme: OWM/Open-Meteo gövdesi UTF-8.
+        return jsonDecode(utf8.decode(response.bodyBytes));
+      case 401:
+        throw const UnauthorizedException();
+      case 404:
+        throw CityNotFoundException(notFoundName ?? '');
+      default:
+        throw ServerException(response.statusCode);
     }
-    if (currentResponse.statusCode != 200) {
-      throw Exception('HTTP ${currentResponse.statusCode}: ${currentResponse.body}');
-    }
+  }
 
-    final currentJson = jsonDecode(currentResponse.body) as Map<String, dynamic>;
+  /// OWM `weather` + `forecast` yanıtlarını modele çevirir. Ağdan bağımsız, testlerde fixture ile çağrılır.
+  ///
+  /// Saatler ve gün sınırları şehrin saat dilimine göre hesaplanır (cihazınkine değil).
+  static WeatherData parseWeather({
+    required GeoPlace place,
+    required Map<String, dynamic> current,
+    required Map<String, dynamic> forecast,
+    int? uvIndex,
+  }) {
+    final tz =
+        (current['timezone'] as num?)?.toInt() ??
+        ((forecast['city'] as Map<String, dynamic>?)?['timezone'] as num?)
+            ?.toInt() ??
+        0;
+    // Şehrin duvar saati: UTC alanlarında yerel saat tutan DateTime.
+    DateTime wall(int unix) =>
+        DateTime.fromMillisecondsSinceEpoch((unix + tz) * 1000, isUtc: true);
 
-    // 2. 5 Günlük Tahmin (3 saatlik)
-    final forecastUrl = Uri.parse(
-      '$_baseUrl/forecast?q=${Uri.encodeComponent(city)}&appid=$_apiKey&units=metric&lang=tr&cnt=40',
-    );
+    final main = current['main'] as Map<String, dynamic>;
+    final wind = current['wind'] as Map<String, dynamic>? ?? const {};
+    final weather = (current['weather'] as List).first as Map<String, dynamic>;
+    final sys = current['sys'] as Map<String, dynamic>? ?? const {};
+    final icon = weather['icon'] as String;
+    final nowUnix = current['dt'] as int;
+    final now = wall(nowUnix);
+    final temp = (main['temp'] as num).toDouble();
 
-    final forecastResponse = await http.get(forecastUrl).timeout(_timeout);
-    if (forecastResponse.statusCode != 200) {
-      throw Exception('Tahmin verisi alınamadı');
-    }
+    final slots = (forecast['list'] as List).cast<Map<String, dynamic>>();
+    final upcoming = slots.where((s) => (s['dt'] as int) > nowUnix).toList();
+    int pop(Map<String, dynamic> s) =>
+        (((s['pop'] as num?) ?? 0) * 100).round();
+    String slotIcon(Map<String, dynamic> s) =>
+        ((s['weather'] as List).first as Map<String, dynamic>)['icon']
+            as String;
 
-    final forecastJson = jsonDecode(forecastResponse.body) as Map<String, dynamic>;
-    final forecastList = forecastJson['list'] as List<dynamic>;
-
-    // Saatlik tahmin (ilk 8 kayıt = 24 saat)
-    final hourlyList = <HourlyForecast>[];
-    for (int i = 0; i < forecastList.length && i < 8; i++) {
-      final item = forecastList[i] as Map<String, dynamic>;
-      final dt = DateTime.fromMillisecondsSinceEpoch(
-        (item['dt'] as int) * 1000,
-        isUtc: true,
-      ).toLocal();
-      final weather = (item['weather'] as List).first as Map<String, dynamic>;
-      final main = item['main'] as Map<String, dynamic>;
-
-      hourlyList.add(HourlyForecast(
-        time: i == 0 ? 'Şimdi' : '${dt.hour.toString().padLeft(2, '0')}:00',
-        temp: (main['temp'] as num).round(),
-        condition: weather['description'] as String,
-        rainChance: item['pop'] != null ? ((item['pop'] as num) * 100).round() : 0,
+    // "Şimdi" = anlık veri; ardından 3 saatlik dilimler (toplam ~24 saat).
+    final rainNow = upcoming.isNotEmpty ? pop(upcoming.first) : 0;
+    final hourly = <HourlyForecast>[
+      HourlyForecast(
+        time: 'Şimdi',
+        temp: temp.round(),
+        condition: WeatherCondition.fromOwmIcon(icon),
+        isNight: icon.endsWith('n'),
+        rainChance: rainNow,
         feelsLike: (main['feels_like'] as num).round(),
-      ));
-    }
+      ),
+      for (final s in upcoming.take(7))
+        HourlyForecast(
+          time: Fmt.hourMinute(wall(s['dt'] as int)),
+          temp: ((s['main'] as Map)['temp'] as num).round(),
+          condition: WeatherCondition.fromOwmIcon(slotIcon(s)),
+          isNight: slotIcon(s).endsWith('n'),
+          rainChance: pop(s),
+          feelsLike: ((s['main'] as Map)['feels_like'] as num).round(),
+        ),
+    ];
 
-    // Günlük tahmin (her günün öğle saati baz alınır)
-    final Map<String, Map<String, dynamic>> dailyMap = {};
-    for (final item in forecastList) {
-      final itemMap = item as Map<String, dynamic>;
-      final dt = DateTime.fromMillisecondsSinceEpoch(
-        (itemMap['dt'] as int) * 1000,
-        isUtc: true,
-      ).toLocal();
-      final dateKey = '${dt.year}-${dt.month}-${dt.day}';
-      final main = itemMap['main'] as Map<String, dynamic>;
-      final weather = (itemMap['weather'] as List).first as Map<String, dynamic>;
-
-      if (!dailyMap.containsKey(dateKey)) {
-        dailyMap[dateKey] = {
-          'dt': dt,
-          'high': (main['temp_max'] as num).round(),
-          'low': (main['temp_min'] as num).round(),
-          'icon': weather['icon'] as String,
-          'description': weather['description'] as String,
-        };
-      } else {
-        final existing = dailyMap[dateKey]!;
-        if ((main['temp_max'] as num) > (existing['high'] as int)) {
-          existing['high'] = (main['temp_max'] as num).round();
-        }
-        if ((main['temp_min'] as num) < (existing['low'] as int)) {
-          existing['low'] = (main['temp_min'] as num).round();
-        }
+    // Günlük: bugün anlık değerle başlar (en yüksek/en düşük anlık sıcaklığı da kapsar);
+    // diğer günlerin durumu öğlene en yakın dilimden alınır.
+    final days = <String, _DayAcc>{};
+    String key(DateTime d) => '${d.year}-${d.month}-${d.day}';
+    days[key(now)] = _DayAcc(
+      now,
+      temp,
+      temp,
+      WeatherCondition.fromOwmIcon(icon),
+      noonDistance: -1,
+    );
+    for (final s in slots) {
+      final t = wall(s['dt'] as int);
+      final m = s['main'] as Map<String, dynamic>;
+      final hi = (m['temp_max'] as num).toDouble();
+      final lo = (m['temp_min'] as num).toDouble();
+      final cond = WeatherCondition.fromOwmIcon(slotIcon(s));
+      final dist = (t.hour - 12).abs();
+      final acc = days[key(t)];
+      if (acc == null) {
+        days[key(t)] = _DayAcc(t, hi, lo, cond, noonDistance: dist);
+        continue;
+      }
+      if (hi > acc.high) acc.high = hi;
+      if (lo < acc.low) acc.low = lo;
+      if (acc.noonDistance >= 0 && dist < acc.noonDistance) {
+        acc.condition = cond;
+        acc.noonDistance = dist;
       }
     }
-
-    final dailyList = <DailyForecast>[];
-    int dayCount = 0;
-    for (final entry in dailyMap.entries) {
-      if (dayCount >= 5) break;
-      final dt = entry.value['dt'] as DateTime;
-      dailyList.add(DailyForecast(
-        day: dayCount == 0 ? 'Bugün' : _dayName(dt.weekday),
-        date: '${dt.day} ${_monthName(dt.month)}',
-        high: entry.value['high'] as int,
-        low: entry.value['low'] as int,
-        condition: _conditionFromIcon(
-          entry.value['icon'] as String,
-          entry.value['description'] as String,
+    final daily = [
+      for (final (i, d) in days.values.take(5).indexed)
+        DailyForecast(
+          day: i == 0 ? 'Bugün' : Fmt.weekday(d.date.weekday),
+          date: Fmt.dayMonth(d.date),
+          high: d.high.round(),
+          low: d.low.round(),
+          condition: d.condition,
         ),
-      ));
-      dayCount++;
-    }
+    ];
 
-    // Ana veriye dönüştür
-    final mainData = currentJson['main'] as Map<String, dynamic>;
-    final windData = currentJson['wind'] as Map<String, dynamic>;
-    final weatherInfo = (currentJson['weather'] as List).first as Map<String, dynamic>;
-    final coordData = currentJson['coord'] as Map<String, dynamic>;
-
-    final double windMs = (windData['speed'] as num).toDouble();
-    final double windKmh = windMs * 3.6;
-    final int windDeg = (windData['deg'] as num?)?.toInt() ?? 0;
-
-    final condition = _conditionFromIcon(
-      weatherInfo['icon'] as String,
-      weatherInfo['description'] as String,
+    final coord = current['coord'] as Map<String, dynamic>?;
+    DateTime utc(int? unix) => DateTime.fromMillisecondsSinceEpoch(
+      (unix ?? nowUnix) * 1000,
+      isUtc: true,
     );
 
     return WeatherData(
-      city: currentJson['name'] as String,
-      temp: (mainData['temp'] as num).round(),
-      condition: condition,
-      humidity: (mainData['humidity'] as num).toInt(),
-      feelsLike: (mainData['feels_like'] as num).round(),
-      windSpeed: '${windKmh.round()} km/sa',
-      uvIndex: 3, // UV index ayrı endpoint gerektirir, varsayılan
-      pressure: '${mainData['pressure']} hPa',
-      visibility: currentJson['visibility'] != null
-          ? '${((currentJson['visibility'] as num) / 1000).round()} km'
-          : 'N/A',
-      lat: (coordData['lat'] as num).toDouble(),
-      lon: (coordData['lon'] as num).toDouble(),
-      rainProbability: hourlyList.isNotEmpty ? hourlyList.first.rainChance : 0,
-      high: dailyList.isNotEmpty ? dailyList.first.high : (mainData['temp_max'] as num? ?? mainData['temp'] as num).round(),
-      low: dailyList.isNotEmpty ? dailyList.first.low : (mainData['temp_min'] as num? ?? mainData['temp'] as num).round(),
-      windDirection: _windDirection(windDeg),
-      hourly: hourlyList,
-      daily: dailyList,
+      city: place.name,
+      lat: (coord?['lat'] as num?)?.toDouble() ?? place.lat,
+      lon: (coord?['lon'] as num?)?.toDouble() ?? place.lon,
+      temp: temp.round(),
+      condition: WeatherCondition.fromOwmIcon(icon),
+      isNight: icon.endsWith('n'),
+      humidity: (main['humidity'] as num).toInt(),
+      feelsLike: (main['feels_like'] as num).round(),
+      windKmh: ((wind['speed'] as num?) ?? 0).toDouble() * 3.6,
+      windDeg: (wind['deg'] as num?)?.toInt() ?? 0,
+      pressureHpa: (main['pressure'] as num).toInt(),
+      visibilityKm: (current['visibility'] as num?) == null
+          ? null
+          : (current['visibility'] as num) / 1000,
+      uvIndex: uvIndex,
+      sunrise: utc(sys['sunrise'] as int?),
+      sunset: utc(sys['sunset'] as int?),
+      timezoneOffset: Duration(seconds: tz),
+      rainProbability: rainNow,
+      high: daily.first.high,
+      low: daily.first.low,
+      hourly: hourly,
+      daily: daily,
     );
   }
+}
 
-  static String _windDirection(int deg) {
-    if (deg >= 337 || deg < 22) return 'Kuzey';
-    if (deg < 67) return 'Kuzeydoğu';
-    if (deg < 112) return 'Doğu';
-    if (deg < 157) return 'Güneydoğu';
-    if (deg < 202) return 'Güney';
-    if (deg < 247) return 'Güneybatı';
-    if (deg < 292) return 'Batı';
-    return 'Kuzeybatı';
-  }
+class _DayAcc {
+  _DayAcc(
+    this.date,
+    this.high,
+    this.low,
+    this.condition, {
+    required this.noonDistance,
+  });
 
-  static String _monthName(int month) {
-    const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-    return months[month - 1];
-  }
+  final DateTime date;
+  double high;
+  double low;
+  WeatherCondition condition;
+
+  /// Seçili dilimin 12:00'ye uzaklığı (saat). -1: sabit (bugün, anlık durum).
+  int noonDistance;
 }

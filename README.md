@@ -110,7 +110,11 @@ flutter run --dart-define-from-file=dart_defines.json
 flutter build apk --release --dart-define-from-file=dart_defines.json
 ```
 
-> API key verilmeden çalıştırılırsa uygulama örnek veriyle açılır.
+> API key verilmeden çalıştırılırsa uygulama örnek veriyle açılır ve üstte uyarı gösterir.
+>
+> **VS Code:** `F5` / Run, `.vscode/launch.json` üzerinden `dart_defines.json`'u otomatik geçirir.
+> **Android Studio:** Run → Edit Configurations → *Additional run args* alanına `--dart-define-from-file=dart_defines.json` ekle.
+> Düz `flutter run` (argümansız) key'i **almaz**.
 
 ### 🔑 API Key Alma
 
@@ -169,6 +173,8 @@ Pull request'ler memnuniyetle karşılanır. Büyük değişiklikler için önce
 ## 📄 Lisans
 
 Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
+
+İl fotoğrafları Wikimedia Commons'tan, il sınırları Natural Earth'ten alınmıştır; yazar ve lisans bilgileri [ATTRIBUTION.md](ATTRIBUTION.md) dosyasındadır. Fotoğrafların lisansı kendi CC lisanslarıdır, MIT değildir.
 
 ---
 
