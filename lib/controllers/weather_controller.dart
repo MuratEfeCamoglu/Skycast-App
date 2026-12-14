@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/weather_exception.dart';
+import '../data/districts.dart';
+import '../data/provinces.dart';
 import '../models/weather_models.dart';
 import '../services/location_store.dart';
 import '../services/weather_service.dart';
@@ -90,7 +92,7 @@ class WeatherController extends ChangeNotifier {
 
   /// Kayıtlı konumların sıcaklığını toplu yeniler; başarısız olanlar eski değerini korur.
   Future<void> refreshSaved() async {
-    if (!_service.hasApiKey || _saved.isEmpty) return;
+    if (_saved.isEmpty) return;
     final updated = await Future.wait(
       _saved.map((l) async {
         try {
@@ -107,6 +109,44 @@ class WeatherController extends ChangeNotifier {
     await _store.save(_saved);
   }
 
+  /// Bir ilin ilçeleri ve anlık hava durumları (tek Open-Meteo isteği).
+  /// 10 dakika saklanır; aynı anda gelen çağrılar (harita + liste) aynı isteği
+  /// paylaşır. Ağ hatasında ilçeler hava durumsuz döner ve saklanmaz.
+  Future<List<DistrictWeather>> districtWeather(Province province) {
+    final cached = _districtCache[province.plate];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < const Duration(minutes: 10)) {
+      return cached.items;
+    }
+    final items = _loadDistrictWeather(province);
+    _districtCache[province.plate] = (at: DateTime.now(), items: items);
+    items.then((list) {
+      if (list.every((d) => d.weather == null)) {
+        _districtCache.remove(province.plate);
+      }
+    });
+    return items;
+  }
+
+  Future<List<DistrictWeather>> _loadDistrictWeather(Province province) async {
+    final districts = (await DistrictData.load())[province.plate] ?? const [];
+    List<CurrentBrief>? briefs;
+    try {
+      briefs = await _service.fetchCurrentMany([
+        for (final d in districts) d.toPlace(),
+      ]);
+    } catch (_) {
+      briefs = null;
+    }
+    return [
+      for (final (i, d) in districts.indexed)
+        DistrictWeather(d, briefs?.elementAtOrNull(i)),
+    ];
+  }
+
+  final _districtCache =
+      <int, ({DateTime at, Future<List<DistrictWeather>> items})>{};
+
   void clearError() {
     _error = null;
     notifyListeners();
@@ -122,4 +162,12 @@ class WeatherController extends ChangeNotifier {
   String _message(Object e) => e is WeatherException
       ? e.message
       : '⚠️ Veri alınamadı. Lütfen tekrar deneyin.';
+}
+
+/// İlçe ve (alınabildiyse) anlık hava durumu.
+class DistrictWeather {
+  const DistrictWeather(this.district, this.weather);
+
+  final District district;
+  final CurrentBrief? weather;
 }

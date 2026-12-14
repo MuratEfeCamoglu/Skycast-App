@@ -1,9 +1,5 @@
 # Atıflar
 
-## Türkiye il haritası
-
-`assets/turkey_provinces.json`, [Natural Earth](https://www.naturalearthdata.com/) 1:10m Admin-1 (eyalet/il) sınırlarından sadeleştirilerek üretildi. Natural Earth verisi **kamu malıdır** (public domain).
-
 ## İl fotoğrafları
 
 `assets/provinces/NN.webp` dosyaları (NN = plaka) Wikimedia Commons'tan alındı, 720 px genişliğe küçültülüp WebP'ye çevrildi. Bu değişiklik dışında içerik aynıdır. Her fotoğraf kendi lisansıyla dağıtılır. CC BY-SA lisanslı olanların türevleri de aynı lisansla paylaşılmalıdır.
@@ -91,3 +87,11 @@
 | 79 | Kilis | [Kilis city center.jpg](https://commons.wikimedia.org/wiki/File:Kilis_city_center.jpg) | Brian Dell | Public domain |
 | 80 | Osmaniye | [Osmaniyenin genel görüntüsü.jpg](https://commons.wikimedia.org/wiki/File:Osmaniyenin_genel_g%C3%B6r%C3%BCnt%C3%BCs%C3%BC.jpg) | tacirci | Public domain |
 | 81 | Düzce | [Düzce - panoramio.jpg](https://commons.wikimedia.org/wiki/File:D%C3%BCzce_-_panoramio.jpg) | fatihset | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) |
+
+## İlçe merkezleri
+
+`assets/turkey_districts.json`: ilçe sınırları [geoBoundaries](https://www.geoboundaries.org/) TUR ADM2 (kaynağı OpenStreetMap) verisinden sadeleştirilerek üretildi; © OpenStreetMap katkıcıları, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). İlçe adları ve il eşlemesi [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) ile doğrulandı.
+
+## Hava durumu verisi (anahtarsız yedek)
+
+[Open-Meteo](https://open-meteo.com/) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

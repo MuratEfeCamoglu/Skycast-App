@@ -23,7 +23,10 @@ class ForecastScreen extends StatelessWidget {
     return Scaffold(
       appBar: CityAppBar(title: data.city, isLoading: isLoading),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24.0),
+        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -150,7 +153,7 @@ class _TodayHeroCard extends StatelessWidget {
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 64,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: -2,
                   height: 1.1,
                 ),

@@ -174,7 +174,7 @@ Pull request'ler memnuniyetle karşılanır. Büyük değişiklikler için önce
 
 Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
 
-İl fotoğrafları Wikimedia Commons'tan, il sınırları Natural Earth'ten alınmıştır; yazar ve lisans bilgileri [ATTRIBUTION.md](ATTRIBUTION.md) dosyasındadır. Fotoğrafların lisansı kendi CC lisanslarıdır, MIT değildir.
+İl fotoğrafları Wikimedia Commons'tan, ilçe sınırları OpenStreetMap'ten (geoBoundaries, ODbL), ilçe adları GeoNames'ten (CC BY 4.0) alınmıştır; OpenWeatherMap anahtarı yoksa ya da geçersizse hava durumu Open-Meteo'dan (CC BY 4.0) gelir; yazar ve lisans bilgileri [ATTRIBUTION.md](ATTRIBUTION.md) dosyasındadır. Fotoğrafların lisansı kendi CC lisanslarıdır, MIT değildir.
 
 ---
 

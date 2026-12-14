@@ -10,8 +10,10 @@ import '../theme/app_theme.dart';
 import '../widgets/city_app_bar.dart';
 import '../widgets/metric_card.dart';
 import '../widgets/place_backdrop.dart';
-import '../widgets/province_map.dart';
+import '../controllers/weather_controller.dart';
 import '../data/provinces.dart';
+import '../widgets/district_weather_list.dart';
+import '../widgets/province_picker.dart';
 
 // ==========================================
 // 1. WEATHER SCREEN WIDGET (ANA EKRAN)
@@ -21,23 +23,58 @@ class WeatherScreen extends StatelessWidget {
   final GeoPlace place;
   final bool isLoading;
 
+  /// İl seçiciden ya da ilçe listesinden seçilen konumu yükler.
+  final ValueChanged<GeoPlace> onSelectPlace;
+  final Future<List<DistrictWeather>> Function(Province) loadDistricts;
+
   const WeatherScreen({
     super.key,
     required this.data,
     required this.place,
+    required this.onSelectPlace,
+    required this.loadDistricts,
     this.isLoading = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final province = provinceFor(place);
+    final pickerLabel = province == null || province.name == place.name
+        ? place.name
+        : '${place.name}, ${province.name}';
     return Scaffold(
       appBar: CityAppBar(title: data.city, isLoading: isLoading),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 24.0),
+        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+
+            // Seçili il (dokununca 81 il listesi)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ProvincePickerButton(
+                  label: pickerLabel,
+                  selected: province,
+                  onSelected: (p) => onSelectPlace(
+                    GeoPlace(
+                      name: p.name,
+                      lat: p.lat,
+                      lon: p.lon,
+                      country: 'TR',
+                      state: p.name,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
 
             // 1. WeatherHero Alanı
             Padding(
@@ -45,6 +82,20 @@ class WeatherScreen extends StatelessWidget {
               child: WeatherHero(data: data, place: place),
             ),
             const SizedBox(height: 20),
+
+            // İlçelerin anlık hava durumu
+            if (province != null) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                child: DistrictWeatherList(
+                  province: province,
+                  current: place,
+                  load: loadDistricts,
+                  onSelect: onSelectPlace,
+                ),
+              ),
+              const SizedBox(height: 20),
+            ],
 
             // 2. Saatlik Tahmin Listesi
             Padding(
@@ -101,6 +152,12 @@ class WeatherScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20.0),
               child: _MapCard(data: data),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Hava durumu verisi: ${data.source}',
+              textAlign: TextAlign.center,
+              style: AppText.caption,
             ),
           ],
         ),
@@ -372,8 +429,6 @@ class WeatherHero extends StatelessWidget {
     // Ekran yüksekliğinin %42'si kadar hero, min 320, max 440
     final heroHeight = (screenHeight * 0.44).clamp(340.0, 460.0);
 
-    final province = provinceFor(place);
-
     return Container(
           height: heroHeight,
           decoration: BoxDecoration(
@@ -391,18 +446,6 @@ class WeatherHero extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
               child: Stack(
                 children: [
-                  if (province != null)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      width: 76,
-                      child: ProvinceMap(
-                        province: province,
-                        baseColor: Colors.white.withValues(alpha: 0.35),
-                        highlightColor: const Color(0xFFFFD166),
-                        borderColor: Colors.transparent,
-                      ),
-                    ),
                   Column(
                     children: [
                       // Tarih ve Şehir
@@ -411,21 +454,20 @@ class WeatherHero extends StatelessWidget {
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 11,
-                          fontWeight: FontWeight.w900,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 2,
                         ),
                       ),
                       const SizedBox(height: 3),
                       Padding(
-                        // Sağ üstteki mini haritanın altına taşmasın.
-                        padding: const EdgeInsets.symmetric(horizontal: 80),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
                           data.city,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 28,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             letterSpacing: -0.5,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -445,7 +487,7 @@ class WeatherHero extends StatelessWidget {
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 76,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                               letterSpacing: -4,
                               height: 1,
                             ),
@@ -554,7 +596,7 @@ class _HighLowItem extends StatelessWidget {
           style: const TextStyle(
             color: Colors.white,
             fontSize: 18,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],

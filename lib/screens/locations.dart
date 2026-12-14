@@ -121,7 +121,10 @@ class _LocationsScreenState extends State<LocationsScreen> {
     return Scaffold(
       appBar: const CityAppBar(title: 'Konumlar'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 32.0),
+        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -369,7 +372,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 22,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: -0.5,
                               ),
                             ),
@@ -516,7 +519,7 @@ class _LocationCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 22,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w700,
                             color: Colors.white,
                             shadows: shadow,
                           ),
@@ -551,7 +554,7 @@ class _LocationCard extends StatelessWidget {
                     loc.temp == null ? '—' : '${loc.temp}°',
                     style: const TextStyle(
                       fontSize: 40,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       color: Colors.white,
                       letterSpacing: -1.5,
                       shadows: shadow,

@@ -9,8 +9,6 @@ import '../theme/app_theme.dart';
 import '../widgets/city_app_bar.dart';
 import '../widgets/day_forecast_tile.dart';
 import '../widgets/metric_card.dart';
-import '../widgets/province_map.dart';
-import '../data/provinces.dart';
 
 // ==========================================
 // DETAILS SCREEN
@@ -33,7 +31,10 @@ class DetailsScreen extends StatelessWidget {
     return Scaffold(
       appBar: CityAppBar(title: data.city, isLoading: isLoading),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 28.0),
+        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -50,13 +51,6 @@ class DetailsScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20.0),
               child: _buildMetricGrid(data),
-            ),
-            const SizedBox(height: 20),
-
-            // Türkiye haritasında il
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: _ProvinceMapCard(place: place),
             ),
             const SizedBox(height: 20),
 
@@ -178,7 +172,7 @@ class _TemperatureHeader extends StatelessWidget {
                     '${data.temp}',
                     style: TextStyle(
                       fontSize: 80,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w700,
                       color: AppColors.primary,
                       letterSpacing: -4,
                       height: 1,
@@ -199,7 +193,7 @@ class _TemperatureHeader extends StatelessWidget {
                 data.condition.label(isNight: data.isNight),
                 style: const TextStyle(
                   fontSize: 24,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
                   letterSpacing: -0.5,
                 ),
@@ -260,53 +254,6 @@ class _Badge extends StatelessWidget {
 // ==========================================
 // Harita Kartı
 // ==========================================
-/// Seçili ilin Türkiye haritasındaki yeri.
-class _ProvinceMapCard extends StatelessWidget {
-  const _ProvinceMapCard({required this.place});
-
-  final GeoPlace place;
-
-  @override
-  Widget build(BuildContext context) {
-    final province = provinceFor(place);
-    final title = province?.name ?? place.name;
-    final subtitle = province == null
-        ? 'Türkiye dışında bir konum'
-        : place.name == province.name
-        ? 'Plaka ${province.plateCode}'
-        : '${place.name} · Plaka ${province.plateCode}';
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                LucideIcons.mapPin,
-                size: 18,
-                color: AppColors.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: AppText.sectionTitle,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Text(subtitle, style: AppText.caption),
-            ],
-          ),
-          const SizedBox(height: 16),
-          ProvinceMap(province: province),
-        ],
-      ),
-    );
-  }
-}
-
 class _MapDetailCard extends StatelessWidget {
   final WeatherData data;
   const _MapDetailCard({required this.data});

@@ -101,7 +101,11 @@ class WeatherData {
     required this.low,
     required this.hourly,
     required this.daily,
+    this.source = 'OpenWeatherMap',
   });
+
+  /// Verinin geldiği servis; ekranda atıf olarak gösterilir.
+  final String source;
 
   final String city;
   final double lat;

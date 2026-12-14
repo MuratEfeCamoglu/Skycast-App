@@ -6,20 +6,26 @@ import 'package:skycast/controllers/weather_controller.dart';
 import 'package:skycast/services/location_store.dart';
 import 'package:skycast/services/weather_service.dart';
 
+/// Anahtarsız ve çevrimdışı servis: Open-Meteo yedeği de bağlantı hatası alır.
+WeatherService _offline() => WeatherService(
+  client: MockClient((_) async => throw http.ClientException('offline')),
+  apiKey: '',
+);
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
-    'ilk açılışta varsayılan konumlar; key yoksa hata mesajı ve örnek veri',
+    'ilk açılışta varsayılan konumlar; veri alınamazsa hata mesajı ve örnek veri',
     () async {
-      final c = WeatherController(service: WeatherService(apiKey: ''));
+      final c = WeatherController(service: _offline());
       await c.init();
       expect(c.savedLocations.map((l) => l.city), [
         'Ankara',
         'İzmir',
         'Antalya',
       ]);
-      expect(c.error, contains('API key'));
+      expect(c.error, isNotNull);
       expect(c.data.daily.first.day, 'Bugün');
       expect(c.isLoading, isFalse);
     },
@@ -40,7 +46,7 @@ void main() {
   });
 
   test('silme kalıcıdır', () async {
-    final c = WeatherController(service: WeatherService(apiKey: ''));
+    final c = WeatherController(service: _offline());
     await c.init();
     await c.remove(c.savedLocations.first);
     final stored = await LocationStore().load();

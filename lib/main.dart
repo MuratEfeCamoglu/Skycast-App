@@ -7,6 +7,7 @@ import 'screens/forecast.dart';
 import 'screens/locations.dart';
 import 'screens/details.dart';
 import 'theme/app_theme.dart';
+import 'widgets/floating_tab_bar.dart';
 
 void main() {
   runApp(const MyApp());
@@ -68,7 +69,13 @@ class _MainShellState extends State<MainShell> {
     final errorMessage = _controller.error;
 
     final List<Widget> pages = [
-      WeatherScreen(data: data, place: _controller.place, isLoading: isLoading),
+      WeatherScreen(
+        data: data,
+        place: _controller.place,
+        isLoading: isLoading,
+        onSelectPlace: _controller.load,
+        loadDistricts: _controller.districtWeather,
+      ),
       ForecastScreen(data: data, isLoading: isLoading),
       LocationsScreen(
         savedLocations: _controller.savedLocations,
@@ -80,6 +87,8 @@ class _MainShellState extends State<MainShell> {
     ];
 
     return Scaffold(
+      // İçerik yüzen sekme çubuğunun altından kayar.
+      extendBody: true,
       body: Stack(
         children: [
           pages[_currentIndex],
@@ -139,49 +148,15 @@ class _MainShellState extends State<MainShell> {
             ),
         ],
       ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 20,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
-        child: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
-          },
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(LucideIcons.home),
-              selectedIcon: Icon(LucideIcons.home, color: AppColors.primary),
-              label: 'Bugün',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.calendar),
-              selectedIcon: Icon(
-                LucideIcons.calendar,
-                color: AppColors.primary,
-              ),
-              label: 'Tahmin',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.mapPin),
-              selectedIcon: Icon(LucideIcons.mapPin, color: AppColors.primary),
-              label: 'Konumlar',
-            ),
-            NavigationDestination(
-              icon: Icon(LucideIcons.menu),
-              selectedIcon: Icon(LucideIcons.menu, color: AppColors.primary),
-              label: 'Detaylar',
-            ),
-          ],
-        ),
+      bottomNavigationBar: FloatingTabBar(
+        currentIndex: _currentIndex,
+        onTap: (index) => setState(() => _currentIndex = index),
+        items: const [
+          FloatingTabItem(icon: LucideIcons.sun, label: 'Bugün'),
+          FloatingTabItem(icon: LucideIcons.calendarDays, label: 'Tahmin'),
+          FloatingTabItem(icon: LucideIcons.mapPin, label: 'Konumlar'),
+          FloatingTabItem(icon: LucideIcons.gauge, label: 'Detaylar'),
+        ],
       ),
     );
   }

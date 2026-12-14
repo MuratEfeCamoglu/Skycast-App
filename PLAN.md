@@ -157,7 +157,7 @@ Her faz kendi başına çalışan, test edilen bir adım.
 - [x] 81 il görseli (asset) + `ATTRIBUTION.md` — Wikimedia Commons, her birinin lisansı kontrol edildi (CC BY / BY-SA / CC0 / PD); 720 px WebP, toplam ~5 MB; kısa atıf `lib/data/province_photo_credits.dart`, fotoğrafın köşesinde gösteriliyor
 - [x] Wikipedia yedeği + `cached_network_image` — il dışı konumlarda tr→en Wikipedia özet görseli (harita/bayrak atlanır); ağ yoksa hava durumu gradyanı kalır
 - [x] Hero ve Konumlar kartlarında il fotoğrafı + hava durumu katmanı (`PlaceBackdrop`; azaltılmış hareket açıkken yavaş zoom kapalı)
-- [x] Türkiye haritasında il silüeti: Bugün hero'sunun köşesinde küçük harita, Detaylar'da büyük harita (seçili il vurgulu, geçişte renk animasyonu)
+- [x] ~~Türkiye haritasında il silüeti~~ → yerine il haritası: Bugün ekranında ilçe sınırları ve her ilçenin üstünde hareketli hava simgesi (15 Ara 2026, kullanıcı isteği)
   - *Not:* `flutter_svg` yerine Natural Earth (kamu malı) il sınırlarından üretilmiş sade JSON (`assets/turkey_provinces.json`, 26 KB) + `CustomPainter` kullanıldı: ek bağımlılık yok, vurgu rengi doğrudan boyanıyor.
 
 ### Faz 4 — Ekranları yeniden tasarla (Bölüm 2)

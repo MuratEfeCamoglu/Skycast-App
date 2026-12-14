@@ -27,6 +27,18 @@ enum WeatherCondition {
     };
   }
 
+  /// Open-Meteo / WMO hava kodundan (0–99) kategori.
+  factory WeatherCondition.fromWmo(int code) => switch (code) {
+    0 => clear,
+    1 || 2 => partlyCloudy,
+    3 => cloudy,
+    45 || 48 => fog,
+    >= 51 && <= 67 || >= 80 && <= 82 => rain,
+    >= 71 && <= 77 || 85 || 86 => snow,
+    >= 95 && <= 99 => storm,
+    _ => cloudy,
+  };
+
   String label({bool isNight = false}) => switch (this) {
     clear => isNight ? 'Açık' : 'Güneşli',
     partlyCloudy => 'Parçalı Bulutlu',

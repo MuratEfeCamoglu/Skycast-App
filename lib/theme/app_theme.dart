@@ -2,21 +2,25 @@ import 'package:flutter/material.dart';
 
 /// Uygulamanın renk, yarıçap, gölge ve tipografi değerleri.
 /// Ekranlarda sabit `Color(0xFF…)`, `circular(22)` vb. yazmak yerine buradan alınır.
+///
+/// Renkler iOS sistem renklerinden (systemGroupedBackground, label,
+/// secondaryLabel, systemBlue…) alınmıştır.
 abstract final class AppColors {
-  static const background = Color(0xFFF5F7FA);
+  static const background = Color(0xFFF2F2F7);
   static const surface = Colors.white;
-  static const border = Color(0xFFF3F4F6);
-  static const textPrimary = Color(0xFF111827);
-  static const textSecondary = Color(0xFF6B7280);
-  static const primary = Color(0xFF2563EB);
-  static const primarySoft = Color(0xFFEFF6FF);
-  static const primarySoftBorder = Color(0xFFDBEAFE);
-  static const accentIcon = Color(0xFF60A5FA);
+  static const border = Color(0xFFE5E5EA);
+  static const separator = Color(0x4D3C3C43);
+  static const textPrimary = Color(0xFF1C1C1E);
+  static const textSecondary = Color(0xFF8A8A8E);
+  static const primary = Color(0xFF007AFF);
+  static const primarySoft = Color(0xFFE5F1FF);
+  static const primarySoftBorder = Color(0xFFCCE4FF);
+  static const accentIcon = Color(0xFF5AC8FA);
 }
 
 abstract final class AppRadius {
-  static const double md = 16;
-  static const double lg = 24;
+  static const double md = 12;
+  static const double lg = 20;
   static const double pill = 999;
 
   static final BorderRadius mdAll = BorderRadius.circular(md);
@@ -27,8 +31,8 @@ abstract final class AppShadows {
   /// Beyaz kartların hafif gölgesi.
   static final List<BoxShadow> card = [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.03),
-      blurRadius: 8,
+      color: Colors.black.withValues(alpha: 0.04),
+      blurRadius: 12,
       offset: const Offset(0, 2),
     ),
   ];
@@ -36,27 +40,27 @@ abstract final class AppShadows {
   /// Renkli/öne çıkan kartlar (hero, vurgulu öğe).
   static List<BoxShadow> raised(Color color) => [
     BoxShadow(
-      color: color.withValues(alpha: 0.25),
-      blurRadius: 20,
-      offset: const Offset(0, 8),
+      color: color.withValues(alpha: 0.18),
+      blurRadius: 24,
+      offset: const Offset(0, 10),
     ),
   ];
 }
 
 abstract final class AppText {
   static const sectionTitle = TextStyle(
-    fontSize: 20,
-    fontWeight: FontWeight.w900,
+    fontSize: 22,
+    fontWeight: FontWeight.w700,
     color: AppColors.textPrimary,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
   );
 
   /// Kart üst etiketleri: `RÜZGAR`, `NEM`.
   static const overline = TextStyle(
-    fontSize: 10,
-    fontWeight: FontWeight.bold,
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
     color: AppColors.textSecondary,
-    letterSpacing: 1.0,
+    letterSpacing: 0.4,
   );
 
   static const metricValue = TextStyle(
@@ -72,15 +76,16 @@ abstract final class AppText {
   );
 }
 
-/// Kart dekorasyonu: beyaz zemin, ince kenarlık, hafif gölge.
+/// Kart dekorasyonu: iOS gruplu liste hücresi gibi beyaz, kenarlıksız, çok hafif gölgeli.
+/// [border] verilirse (ör. vurgulu kart) ince kenarlık çizilir.
 BoxDecoration cardDecoration({
   Color color = AppColors.surface,
-  Color border = AppColors.border,
+  Color? border,
   bool shadow = true,
 }) => BoxDecoration(
   color: color,
   borderRadius: AppRadius.lgAll,
-  border: Border.all(color: border),
+  border: border == null ? null : Border.all(color: border),
   boxShadow: shadow ? AppShadows.card : null,
 );
 
@@ -91,18 +96,22 @@ ThemeData buildAppTheme() {
   );
   return ThemeData(
     useMaterial3: true,
+    // iOS kaydırma fiziği (esneme) ve sayfa geçişleri her platformda.
+    platform: TargetPlatform.iOS,
+    splashFactory: NoSplash.splashFactory,
     colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.background,
     appBarTheme: AppBarTheme(
-      backgroundColor: Colors.white.withValues(alpha: 0.9),
+      backgroundColor: AppColors.background.withValues(alpha: 0.85),
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
       elevation: 0,
-      centerTitle: false,
+      centerTitle: true,
       titleTextStyle: const TextStyle(
-        fontSize: 20,
-        fontWeight: FontWeight.bold,
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
         color: AppColors.textPrimary,
-        letterSpacing: -0.5,
+        letterSpacing: -0.4,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(

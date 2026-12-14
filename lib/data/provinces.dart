@@ -182,3 +182,22 @@ double _dist2(Province p, double lat, double lon) {
   final dy = p.lat - lat;
   return dx * dx + dy * dy;
 }
+
+const _trAlphabet = 'abcçdefgğhıijklmnoöprsştuüvyzâîû';
+
+/// Türk alfabesine göre karşılaştırma (Ç, Ğ, İ, Ö, Ş, Ü doğru yerde).
+int trCompare(String a, String b) {
+  int rank(String ch) {
+    final i = _trAlphabet.indexOf(ch);
+    return i < 0 ? 1000 + ch.codeUnitAt(0) : i;
+  }
+
+  String lower(String s) =>
+      s.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+  final x = lower(a), y = lower(b);
+  for (var i = 0; i < x.length && i < y.length; i++) {
+    final d = rank(x[i]) - rank(y[i]);
+    if (d != 0) return d;
+  }
+  return x.length - y.length;
+}

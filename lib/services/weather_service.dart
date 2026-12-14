@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -17,6 +18,8 @@ class WeatherService {
   // Derleme sırasında verilir: --dart-define-from-file=dart_defines.json
   static const String _envApiKey = String.fromEnvironment('OWM_API_KEY');
   static const String _owmHost = 'api.openweathermap.org';
+  static const String _meteoHost = 'api.open-meteo.com';
+  static const String _geoHost = 'geocoding-api.open-meteo.com';
   static const Duration _timeout = Duration(seconds: 10);
 
   final http.Client _client;
@@ -25,9 +28,20 @@ class WeatherService {
   /// Geçerli bir key var mı? Örnek dosyadaki yer tutucu da "yok" sayılır.
   bool get hasApiKey => _apiKey.isNotEmpty && !_apiKey.startsWith('BURAYA');
 
-  /// İsimden konum adayları (OWM Geocoding). Bulunamazsa [CityNotFoundException].
+  /// İsimden konum adayları. Bulunamazsa [CityNotFoundException].
+  ///
+  /// Anahtar yoksa ya da OWM reddederse (henüz etkinleşmemiş anahtar: 401)
+  /// anahtarsız Open-Meteo kullanılır.
   Future<List<GeoPlace>> searchPlaces(String query) async {
-    if (!hasApiKey) throw const NoApiKeyException();
+    if (!hasApiKey) return _searchOpenMeteo(query);
+    try {
+      return await _searchOwm(query);
+    } on UnauthorizedException {
+      return _searchOpenMeteo(query);
+    }
+  }
+
+  Future<List<GeoPlace>> _searchOwm(String query) async {
     final json =
         await _get(
               Uri.https(_owmHost, '/geo/1.0/direct', {
@@ -54,9 +68,92 @@ class WeatherService {
     return places.values.toList();
   }
 
-  /// Konumun güncel durumu, 3 saatlik tahmini ve UV indeksi.
+  Future<List<GeoPlace>> _searchOpenMeteo(String query) async {
+    final json =
+        await _get(
+              Uri.https(_geoHost, '/v1/search', {
+                'name': query,
+                'count': '5',
+                'language': 'tr',
+              }),
+              notFoundName: query,
+            )
+            as Map<String, dynamic>;
+    final places = <String, GeoPlace>{};
+    for (final item
+        in (json['results'] as List? ?? const [])
+            .cast<Map<String, dynamic>>()) {
+      final place = GeoPlace(
+        name: item['name'] as String,
+        lat: (item['latitude'] as num).toDouble(),
+        lon: (item['longitude'] as num).toDouble(),
+        country: item['country_code'] as String? ?? '',
+        state: item['admin1'] as String? ?? '',
+      );
+      places.putIfAbsent(place.id, () => place);
+    }
+    if (places.isEmpty) throw CityNotFoundException(query);
+    return places.values.toList();
+  }
+
+  /// Konumun güncel durumu, saatlik ve günlük tahmini, UV indeksi.
+  ///
+  /// OWM anahtarı yoksa ya da reddedilirse veri Open-Meteo'dan gelir.
   Future<WeatherData> fetchWeather(GeoPlace place) async {
-    if (!hasApiKey) throw const NoApiKeyException();
+    if (!hasApiKey) return _fetchOpenMeteo(place);
+    try {
+      return await _fetchOwm(place);
+    } on UnauthorizedException {
+      return _fetchOpenMeteo(place);
+    }
+  }
+
+  /// Birden çok noktanın anlık sıcaklığı ve durumu, tek Open-Meteo isteğiyle
+  /// (ilçe listesi için). Sıra [places] ile aynıdır.
+  Future<List<CurrentBrief>> fetchCurrentMany(List<GeoPlace> places) async {
+    if (places.isEmpty) return const [];
+    final json = await _get(
+      Uri.https(_meteoHost, '/v1/forecast', {
+        'latitude': places.map((p) => p.lat.toStringAsFixed(4)).join(','),
+        'longitude': places.map((p) => p.lon.toStringAsFixed(4)).join(','),
+        'current': 'temperature_2m,weather_code,is_day',
+        'timezone': 'auto',
+      }),
+    );
+    // Tek konumda nesne, birden çokta liste döner.
+    final list = json is List ? json : [json];
+    return [
+      for (final item in list.cast<Map<String, dynamic>>())
+        CurrentBrief.fromOpenMeteo(item['current'] as Map<String, dynamic>),
+    ];
+  }
+
+  Future<WeatherData> _fetchOpenMeteo(GeoPlace place) async {
+    final json =
+        await _get(
+              Uri.https(_meteoHost, '/v1/forecast', {
+                'latitude': '${place.lat}',
+                'longitude': '${place.lon}',
+                'current':
+                    'temperature_2m,relative_humidity_2m,apparent_temperature,'
+                    'is_day,weather_code,pressure_msl,wind_speed_10m,'
+                    'wind_direction_10m,uv_index,visibility',
+                'hourly':
+                    'temperature_2m,apparent_temperature,weather_code,'
+                    'precipitation_probability,is_day',
+                'daily':
+                    'weather_code,temperature_2m_max,temperature_2m_min,'
+                    'sunrise,sunset',
+                'timezone': 'auto',
+                'forecast_days': '5',
+              }),
+              notFoundName: place.name,
+            )
+            as Map<String, dynamic>;
+    return parseOpenMeteo(place: place, json: json);
+  }
+
+  Future<WeatherData> _fetchOwm(GeoPlace place) async {
     Uri owm(String path) => Uri.https(_owmHost, '/data/2.5/$path', {
       'lat': '${place.lat}',
       'lon': '${place.lon}',
@@ -83,7 +180,7 @@ class WeatherService {
     try {
       final json =
           await _get(
-                Uri.https('api.open-meteo.com', '/v1/forecast', {
+                Uri.https(_meteoHost, '/v1/forecast', {
                   'latitude': '${place.lat}',
                   'longitude': '${place.lon}',
                   'current': 'uv_index',
@@ -260,6 +357,122 @@ class WeatherService {
       daily: daily,
     );
   }
+}
+
+/// Open-Meteo yanıtını modele çevirir. Ağdan bağımsız, testlerde fixture ile çağrılır.
+///
+/// Open-Meteo `timezone=auto` ile zamanları konumun yerel saatiyle verir; bunlar
+/// uygulamanın "duvar saati" biçimine (UTC alanlarında yerel saat) çevrilir.
+WeatherData parseOpenMeteo({
+  required GeoPlace place,
+  required Map<String, dynamic> json,
+}) {
+  final tz = Duration(seconds: (json['utc_offset_seconds'] as num).toInt());
+  DateTime wall(String iso) => DateTime.parse('${iso}Z');
+
+  final c = json['current'] as Map<String, dynamic>;
+  final h = json['hourly'] as Map<String, dynamic>;
+  final d = json['daily'] as Map<String, dynamic>;
+  List<T> col<T>(Map<String, dynamic> m, String k) => (m[k] as List).cast<T>();
+
+  final now = wall(c['time'] as String);
+  final cond = WeatherCondition.fromWmo((c['weather_code'] as num).toInt());
+  final isNight = (c['is_day'] as num?) == 0;
+  final temp = (c['temperature_2m'] as num).round();
+  final feels = (c['apparent_temperature'] as num).round();
+
+  final hTimes = col<String>(h, 'time').map(wall).toList();
+  final hTemp = col<num>(h, 'temperature_2m');
+  final hFeels = col<num>(h, 'apparent_temperature');
+  final hCode = col<num>(h, 'weather_code');
+  final hPop = (h['precipitation_probability'] as List).cast<num?>();
+  final hDay = col<num>(h, 'is_day');
+  // Şu anki saat dilimi ve sonrası; OWM'deki gibi 3 saat arayla 7 dilim.
+  final start = hTimes.lastIndexWhere((t) => !t.isAfter(now)).clamp(0, 1 << 30);
+  final rainNow = (hPop.elementAtOrNull(start) ?? 0).round();
+  final hourly = <HourlyForecast>[
+    HourlyForecast(
+      time: 'Şimdi',
+      temp: temp,
+      condition: cond,
+      isNight: isNight,
+      rainChance: rainNow,
+      feelsLike: feels,
+    ),
+    for (var i = start + 3; i < hTimes.length && i <= start + 21; i += 3)
+      HourlyForecast(
+        time: Fmt.hourMinute(hTimes[i]),
+        temp: hTemp[i].round(),
+        condition: WeatherCondition.fromWmo(hCode[i].toInt()),
+        isNight: hDay[i] == 0,
+        rainChance: (hPop[i] ?? 0).round(),
+        feelsLike: hFeels[i].round(),
+      ),
+  ];
+
+  final dTimes = col<String>(d, 'time');
+  final dMax = col<num>(d, 'temperature_2m_max');
+  final dMin = col<num>(d, 'temperature_2m_min');
+  final dCode = col<num>(d, 'weather_code');
+  final daily = [
+    for (var i = 0; i < dTimes.length && i < 5; i++)
+      DailyForecast(
+        day: i == 0 ? 'Bugün' : Fmt.weekday(wall('${dTimes[i]}T12:00').weekday),
+        date: Fmt.dayMonth(wall('${dTimes[i]}T12:00')),
+        // Bugünün aralığı anlık sıcaklığı da kapsasın.
+        high: i == 0 ? max(dMax[i].round(), temp) : dMax[i].round(),
+        low: i == 0 ? min(dMin[i].round(), temp) : dMin[i].round(),
+        condition: WeatherCondition.fromWmo(dCode[i].toInt()),
+      ),
+  ];
+
+  // Gün doğumu/batımı yerel saat; model UTC an bekler.
+  DateTime utc(String iso) => wall(iso).subtract(tz);
+  final visibility = c['visibility'] as num?;
+
+  return WeatherData(
+    city: place.name,
+    lat: (json['latitude'] as num?)?.toDouble() ?? place.lat,
+    lon: (json['longitude'] as num?)?.toDouble() ?? place.lon,
+    temp: temp,
+    condition: cond,
+    isNight: isNight,
+    humidity: (c['relative_humidity_2m'] as num).round(),
+    feelsLike: feels,
+    windKmh: (c['wind_speed_10m'] as num).toDouble(),
+    windDeg: (c['wind_direction_10m'] as num).round(),
+    pressureHpa: (c['pressure_msl'] as num).round(),
+    visibilityKm: visibility == null ? null : visibility / 1000,
+    uvIndex: (c['uv_index'] as num?)?.round(),
+    sunrise: utc(col<String>(d, 'sunrise').first),
+    sunset: utc(col<String>(d, 'sunset').first),
+    timezoneOffset: tz,
+    rainProbability: rainNow,
+    high: daily.first.high,
+    low: daily.first.low,
+    hourly: hourly,
+    daily: daily,
+    source: 'Open-Meteo',
+  );
+}
+
+/// Bir noktanın anlık sıcaklığı ve durumu (ilçe listesi).
+class CurrentBrief {
+  const CurrentBrief({
+    required this.temp,
+    required this.condition,
+    required this.isNight,
+  });
+
+  factory CurrentBrief.fromOpenMeteo(Map<String, dynamic> c) => CurrentBrief(
+    temp: (c['temperature_2m'] as num).round(),
+    condition: WeatherCondition.fromWmo((c['weather_code'] as num).toInt()),
+    isNight: (c['is_day'] as num?) == 0,
+  );
+
+  final int temp;
+  final WeatherCondition condition;
+  final bool isNight;
 }
 
 class _DayAcc {

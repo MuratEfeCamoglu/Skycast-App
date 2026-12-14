@@ -15,7 +15,86 @@ Map<String, dynamic> _fixture(String name) =>
 
 const _tokyo = GeoPlace(name: 'Tokyo', lat: 35.69, lon: 139.69, country: 'JP');
 
+/// Open-Meteo yanıtı (timezone=auto, Tokyo UTC+9), saatlik 24 saat.
+final _openMeteo = <String, dynamic>{
+  'latitude': 35.7,
+  'longitude': 139.7,
+  'utc_offset_seconds': 32400,
+  'current': {
+    'time': '2026-12-14T10:15',
+    'temperature_2m': 8.6,
+    'relative_humidity_2m': 55,
+    'apparent_temperature': 6.2,
+    'is_day': 1,
+    'weather_code': 2,
+    'pressure_msl': 1018.4,
+    'wind_speed_10m': 12.3,
+    'wind_direction_10m': 300,
+    'uv_index': 2.4,
+    'visibility': 24000.0,
+  },
+  'hourly': {
+    'time': [
+      for (var h = 0; h < 24; h++) '2026-12-14T${'$h'.padLeft(2, '0')}:00',
+    ],
+    'temperature_2m': [for (var h = 0; h < 24; h++) 5 + h * 0.5],
+    'apparent_temperature': [for (var h = 0; h < 24; h++) 3 + h * 0.5],
+    'weather_code': [for (var h = 0; h < 24; h++) h < 12 ? 2 : 61],
+    'precipitation_probability': [
+      for (var h = 0; h < 24; h++) h < 12 ? 10 : 70,
+    ],
+    'is_day': [for (var h = 0; h < 24; h++) h >= 7 && h < 17 ? 1 : 0],
+  },
+  'daily': {
+    'time': ['2026-12-14', '2026-12-15', '2026-12-16'],
+    'weather_code': [2, 61, 0],
+    'temperature_2m_max': [11.2, 9.0, 12.0],
+    'temperature_2m_min': [3.1, 4.0, 2.0],
+    'sunrise': ['2026-12-14T06:43', '2026-12-15T06:44', '2026-12-16T06:44'],
+    'sunset': ['2026-12-14T16:29', '2026-12-15T16:30', '2026-12-16T16:30'],
+  },
+};
+
 void main() {
+  group('parseOpenMeteo (Tokyo, UTC+9)', () {
+    late WeatherData w;
+    setUp(() => w = parseOpenMeteo(place: _tokyo, json: _openMeteo));
+
+    test('anlık değerler ve kaynak', () {
+      expect(w.temp, 9);
+      expect(w.condition, WeatherCondition.partlyCloudy);
+      expect(w.isNight, isFalse);
+      expect(w.visibilityKm, 24);
+      expect(w.uvIndex, 2);
+      expect(w.source, 'Open-Meteo');
+    });
+
+    test('saatlik: Şimdi + 3 saat arayla yerel saatler', () {
+      expect(w.hourly.first.time, 'Şimdi');
+      expect(w.hourly.skip(1).map((h) => h.time).take(3), [
+        '13:00',
+        '16:00',
+        '19:00',
+      ]);
+      expect(w.hourly[1].condition, WeatherCondition.rain);
+      expect(w.hourly[3].isNight, isTrue);
+    });
+
+    test('gün doğumu UTC ana çevrilir', () {
+      expect(w.sunrise, DateTime.utc(2026, 12, 13, 21, 43));
+      expect(w.daily.first.day, 'Bugün');
+      expect(w.daily.length, 3);
+    });
+
+    test('WMO kodları', () {
+      expect(WeatherCondition.fromWmo(0), WeatherCondition.clear);
+      expect(WeatherCondition.fromWmo(45), WeatherCondition.fog);
+      expect(WeatherCondition.fromWmo(81), WeatherCondition.rain);
+      expect(WeatherCondition.fromWmo(86), WeatherCondition.snow);
+      expect(WeatherCondition.fromWmo(95), WeatherCondition.storm);
+    });
+  });
+
   group('parseWeather (Tokyo fixture, UTC+9)', () {
     late WeatherData w;
     setUp(() {
@@ -86,21 +165,55 @@ void main() {
           apiKey: 'test-key',
         );
 
-    test('key yoksa ağa çıkmadan NoApiKeyException', () async {
-      var called = false;
+    test('key yoksa Open-Meteo kullanılır', () async {
+      final hosts = <String>[];
       final s = WeatherService(
-        client: MockClient((_) async {
-          called = true;
-          return http.Response('', 200);
+        client: MockClient((r) async {
+          hosts.add(r.url.host);
+          return http.Response(jsonEncode(_openMeteo), 200);
         }),
         apiKey: '',
       );
       expect(s.hasApiKey, isFalse);
-      await expectLater(
-        s.fetchWeather(_tokyo),
-        throwsA(isA<NoApiKeyException>()),
+      final w = await s.fetchWeather(_tokyo);
+      expect(hosts, ['api.open-meteo.com']);
+      expect(w.source, 'Open-Meteo');
+    });
+
+    test('OWM 401 verirse Open-Meteo yedeğine geçer', () async {
+      final s = WeatherService(
+        client: MockClient(
+          (r) async => r.url.host == 'api.open-meteo.com'
+              ? http.Response(jsonEncode(_openMeteo), 200)
+              : http.Response('{"cod":401}', 401),
+        ),
+        apiKey: 'test-key',
       );
-      expect(called, isFalse);
+      expect((await s.fetchWeather(_tokyo)).source, 'Open-Meteo');
+    });
+
+    test('ilçeler tek istekte, sırayla', () async {
+      final s = WeatherService(
+        client: MockClient(
+          (r) async => http.Response(
+            jsonEncode([
+              for (final t in [10.4, -2.6])
+                {
+                  'current': {
+                    'temperature_2m': t,
+                    'weather_code': 71,
+                    'is_day': 1,
+                  },
+                },
+            ]),
+            200,
+          ),
+        ),
+        apiKey: '',
+      );
+      final briefs = await s.fetchCurrentMany([_tokyo, _tokyo]);
+      expect(briefs.map((b) => b.temp), [10, -3]);
+      expect(briefs.first.condition, WeatherCondition.snow);
     });
 
     test('örnek dosyadaki yer tutucu key sayılmaz', () {

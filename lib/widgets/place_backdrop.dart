@@ -47,7 +47,8 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
   @override
   void didUpdateWidget(PlaceBackdrop old) {
     super.didUpdateWidget(old);
-    if (old.place.id != widget.place.id || old.place.name != widget.place.name) {
+    if (old.place.id != widget.place.id ||
+        old.place.name != widget.place.name) {
       _resolve();
     }
   }
