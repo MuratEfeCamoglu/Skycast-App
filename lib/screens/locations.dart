@@ -3,13 +3,19 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../models/weather_models.dart';
+import '../theme/app_theme.dart';
+import '../core/weather_condition.dart';
+import '../widgets/city_app_bar.dart';
+import '../widgets/place_backdrop.dart';
 
 // ==========================================
 // LOCATIONS SCREEN WIDGET
 // ==========================================
 class LocationsScreen extends StatefulWidget {
   final List<SavedLocation> savedLocations;
-  final Function(String) onSelectCity;
+  final ValueChanged<SavedLocation> onSelectCity;
+  final Future<void> Function(SavedLocation) onRemove;
+
   /// Başarılıysa null, değilse hata mesajı döner.
   final Future<String?> Function(String) onAddCity;
 
@@ -18,6 +24,7 @@ class LocationsScreen extends StatefulWidget {
     required this.savedLocations,
     required this.onSelectCity,
     required this.onAddCity,
+    required this.onRemove,
   });
 
   @override
@@ -74,14 +81,17 @@ class _LocationsScreenState extends State<LocationsScreen> {
     }
   }
 
-  Future<void> _removeLocation(int index) async {
-    final name = widget.savedLocations[index].city;
+  Future<void> _removeLocation(SavedLocation location) async {
+    final name = location.city;
     // Silme onayı
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('Konumu Kaldır', style: TextStyle(fontWeight: FontWeight.bold)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+        title: const Text(
+          'Konumu Kaldır',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         content: Text('"$name" listenizden kaldırılsın mı?'),
         actions: [
           TextButton(
@@ -93,7 +103,9 @@ class _LocationsScreenState extends State<LocationsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red.shade400,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             child: const Text('Kaldır'),
           ),
@@ -101,33 +113,18 @@ class _LocationsScreenState extends State<LocationsScreen> {
       ),
     );
 
-    if (confirm == true) {
-      setState(() {
-        widget.savedLocations.removeAt(index);
-      });
-    }
+    if (confirm == true) await widget.onRemove(location);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        title: const Text(
-          'Konumlar',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF111827),
-            letterSpacing: -0.5,
-          ),
-        ),
-        backgroundColor: Colors.white.withValues(alpha: 0.9),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: false,
-      ),
+      appBar: const CityAppBar(title: 'Konumlar'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 32.0),
+        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 24,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -139,14 +136,14 @@ class _LocationsScreenState extends State<LocationsScreen> {
               child: Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFF3F4F6)),
+                  borderRadius: AppRadius.lgAll,
+                  border: Border.all(color: AppColors.border),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.03),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
-                    )
+                    ),
                   ],
                 ),
                 child: Row(
@@ -157,13 +154,23 @@ class _LocationsScreenState extends State<LocationsScreen> {
                         enabled: !_isSearching,
                         textInputAction: TextInputAction.search,
                         onSubmitted: (_) => _handleSearchSubmit(),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
                         decoration: const InputDecoration(
                           hintText: 'Şehir adı girin (örn: İstanbul)',
                           hintStyle: TextStyle(color: Colors.grey),
-                          prefixIcon: Icon(LucideIcons.search, color: Colors.grey, size: 20),
+                          prefixIcon: Icon(
+                            LucideIcons.search,
+                            color: Colors.grey,
+                            size: 20,
+                          ),
                           border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+                          contentPadding: EdgeInsets.symmetric(
+                            vertical: 16,
+                            horizontal: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -175,21 +182,32 @@ class _LocationsScreenState extends State<LocationsScreen> {
                               child: SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.blue),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.blue,
+                                ),
                               ),
                             )
                           : ElevatedButton(
                               onPressed: _handleSearchSubmit,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.blue.shade600,
+                                backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
                                 elevation: 0,
                               ),
                               child: const Text(
                                 'Ekle',
-                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                     ),
@@ -209,15 +227,13 @@ class _LocationsScreenState extends State<LocationsScreen> {
                     children: [
                       const Text(
                         'Kaydedilen Konumlar',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: Color(0xFF111827),
-                          letterSpacing: -0.5,
-                        ),
+                        style: AppText.sectionTitle,
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.blue.shade50,
                           borderRadius: BorderRadius.circular(12),
@@ -239,17 +255,24 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           padding: const EdgeInsets.all(32),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: const Color(0xFFF3F4F6)),
+                            borderRadius: AppRadius.lgAll,
+                            border: Border.all(color: AppColors.border),
                           ),
                           child: const Center(
                             child: Column(
                               children: [
-                                Icon(LucideIcons.mapPin, size: 40, color: Colors.grey),
+                                Icon(
+                                  LucideIcons.mapPin,
+                                  size: 40,
+                                  color: Colors.grey,
+                                ),
                                 SizedBox(height: 12),
                                 Text(
                                   'Henüz konum eklenmedi',
-                                  style: TextStyle(color: Colors.grey, fontWeight: FontWeight.w500),
+                                  style: TextStyle(
+                                    color: Colors.grey,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ],
                             ),
@@ -259,87 +282,43 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
                           itemCount: widget.savedLocations.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
                           itemBuilder: (context, idx) {
                             final loc = widget.savedLocations[idx];
                             return Dismissible(
-                              key: ValueKey('${loc.city}_$idx'),
-                              direction: DismissDirection.endToStart,
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 20),
-                                decoration: BoxDecoration(
-                                  color: Colors.red.shade400,
-                                  borderRadius: BorderRadius.circular(24),
-                                ),
-                                child: const Icon(LucideIcons.trash2, color: Colors.white, size: 22),
-                              ),
-                              confirmDismiss: (_) async {
-                                await _removeLocation(idx);
-                                return false; // setState ile zaten kaldırıyoruz
-                              },
-                              child: InkWell(
-                                onTap: () => widget.onSelectCity(loc.city),
-                                borderRadius: BorderRadius.circular(24),
-                                child: Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(24),
-                                    border: Border.all(color: const Color(0xFFF3F4F6)),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.02),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      )
-                                    ],
+                                  key: ValueKey(loc.place.id),
+                                  direction: DismissDirection.endToStart,
+                                  background: Container(
+                                    alignment: Alignment.centerRight,
+                                    padding: const EdgeInsets.only(right: 20),
+                                    decoration: BoxDecoration(
+                                      color: Colors.red.shade400,
+                                      borderRadius: AppRadius.lgAll,
+                                    ),
+                                    child: const Icon(
+                                      LucideIcons.trash2,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
                                   ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            loc.city,
-                                            style: const TextStyle(
-                                              fontSize: 20,
-                                              fontWeight: FontWeight.w900,
-                                              color: Color(0xFF111827),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            loc.condition,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              color: Colors.grey,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      Row(
-                                        children: [
-                                          Text(
-                                            '${loc.temp}°',
-                                            style: const TextStyle(
-                                              fontSize: 40,
-                                              fontWeight: FontWeight.w900,
-                                              color: Color(0xFF111827),
-                                              letterSpacing: -1.5,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          const Icon(LucideIcons.chevronRight, color: Colors.grey, size: 18),
-                                        ],
-                                      ),
-                                    ],
+                                  confirmDismiss: (_) async {
+                                    await _removeLocation(loc);
+                                    return false; // Listeden controller kaldırır
+                                  },
+                                  child: _LocationCard(
+                                    location: loc,
+                                    onTap: () => widget.onSelectCity(loc),
                                   ),
-                                ),
-                              ),
-                            ).animate().fadeIn(duration: 250.ms, delay: (idx * 80).ms).moveX(begin: -20, end: 0, duration: 250.ms, delay: (idx * 80).ms);
+                                )
+                                .animate()
+                                .fadeIn(duration: 250.ms, delay: (idx * 80).ms)
+                                .moveX(
+                                  begin: -20,
+                                  end: 0,
+                                  duration: 250.ms,
+                                  delay: (idx * 80).ms,
+                                );
                           },
                         ),
                 ],
@@ -358,17 +337,17 @@ class _LocationsScreenState extends State<LocationsScreen> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: AppRadius.lgAll,
                   boxShadow: [
                     BoxShadow(
                       color: Colors.blue.withValues(alpha: 0.2),
                       blurRadius: 15,
                       offset: const Offset(0, 8),
-                    )
+                    ),
                   ],
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: AppRadius.lgAll,
                   child: Stack(
                     children: [
                       Positioned.fill(
@@ -377,7 +356,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           child: Image.network(
                             'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?q=80&w=2070&auto=format&fit=crop',
                             fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox.shrink(),
                           ),
                         ),
                       ),
@@ -392,7 +372,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 22,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w700,
                                 letterSpacing: -0.5,
                               ),
                             ),
@@ -423,11 +403,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
                 padding: const EdgeInsets.all(28),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Colors.grey.shade200,
-                    width: 1.5,
-                  ),
+                  borderRadius: AppRadius.lgAll,
+                  border: Border.all(color: Colors.grey.shade200, width: 1.5),
                 ),
                 child: Column(
                   children: [
@@ -438,7 +415,11 @@ class _LocationsScreenState extends State<LocationsScreen> {
                         color: Color(0xFFEFF6FF),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(LucideIcons.plusCircle, color: Colors.blue, size: 28),
+                      child: const Icon(
+                        LucideIcons.plusCircle,
+                        color: Colors.blue,
+                        size: 28,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     const Text(
@@ -446,7 +427,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: Color(0xFF111827),
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -467,14 +448,22 @@ class _LocationsScreenState extends State<LocationsScreen> {
                       icon: const Icon(LucideIcons.search, size: 16),
                       label: Text(
                         _isSearching ? 'Aranıyor...' : 'Şehir Ara ve Ekle',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue.shade600,
+                        backgroundColor: AppColors.primary,
                         foregroundColor: Colors.white,
                         disabledBackgroundColor: Colors.blue.shade300,
-                        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 13),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 13,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                         elevation: 3,
                         shadowColor: Colors.blue.withValues(alpha: 0.3),
                       ),
@@ -484,6 +473,103 @@ class _LocationsScreenState extends State<LocationsScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kayıtlı konum kartı: il fotoğrafı üzerinde ad, durum ve sıcaklık.
+class _LocationCard extends StatelessWidget {
+  const _LocationCard({required this.location, required this.onTap});
+
+  final SavedLocation location;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = location;
+    const shadow = [Shadow(color: Colors.black38, blurRadius: 6)];
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.lgAll,
+        boxShadow: AppShadows.card,
+      ),
+      child: PlaceBackdrop(
+        place: loc.place,
+        condition: loc.condition ?? WeatherCondition.cloudy,
+        isNight: loc.isNight,
+        borderRadius: AppRadius.lgAll,
+        kenBurns: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 16, 24),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          loc.city,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            shadows: shadow,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            if (loc.condition case final c?) ...[
+                              Icon(
+                                c.icon(isNight: loc.isNight),
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Text(
+                              loc.condition?.label(isNight: loc.isNight) ??
+                                  'Güncellenmedi',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                                shadows: shadow,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    loc.temp == null ? '—' : '${loc.temp}°',
+                    style: const TextStyle(
+                      fontSize: 40,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                      letterSpacing: -1.5,
+                      shadows: shadow,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    LucideIcons.chevronRight,
+                    color: Colors.white70,
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

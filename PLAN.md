@@ -134,30 +134,31 @@ Her faz kendi başına çalışan, test edilen bir adım.
 - [x] `http.get` çağrılarına timeout
 
 ### Faz 1 — Ortak bileşenler ve tema
-- [ ] `lib/theme/app_theme.dart`: renkler, radius (16/24), gölgeler, tipografi ölçeği; Inter fontunu paketle veya kaldır
-- [ ] `lib/widgets/`: tek `MetricCard`, tek `CityAppBar`, tek `DayForecastTile`
-- [ ] `lib/core/weather_condition.dart`: `enum WeatherCondition { clear, partlyCloudy, cloudy, rain, storm, snow, fog }` + `isNight`; ikon, renk, gradyan, Türkçe etiket hep buradan. String `contains` eşlemelerinin hepsi silinir (V11, V14)
-- [ ] `lib/core/formatters.dart`: tarih etiketleri, UV etiketi, rüzgar yönü
+- [x] `lib/theme/app_theme.dart`: renkler, radius (16/24), gölgeler, tipografi ölçeği; paketlenmemiş Inter `fontFamily` kaldırıldı
+- [x] `lib/widgets/`: tek `MetricCard` (+ `MetricGrid`), tek `CityAppBar`, tek `DayForecastTile`; 3 `DetailCard` kopyası, `ForecastItem`, `_DayForecastRow` silindi
+- [x] `lib/core/weather_condition.dart`: `enum WeatherCondition { clear, partlyCloudy, cloudy, rain, storm, snow, fog }` + `isNight`; ikon, renk, gradyan, Türkçe etiket hep buradan. String `contains` eşlemelerinin hepsi silinir (V11, V14)
+- [x] `lib/core/formatters.dart`: tarih etiketleri, UV etiketi, rüzgar yönü (`Fmt`)
 
 ### Faz 2 — Veri katmanı
-- [ ] Model alanlarını sayısal yap: `windKmh`, `windDeg`, `pressureHpa`, `visibilityKm`, `sunrise`, `sunset`, `timezoneOffset`, `conditionCode` (V17)
-- [ ] Geocoding + `lat/lon` ile sorgu (Bölüm 3.3)
-- [ ] UV için Open-Meteo (`api.open-meteo.com/v1/forecast?...&daily=uv_index_max`, anahtarsız) veya OWM One Call 3.0 (V2)
-- [ ] Çiğ noktası Magnus formülü (V3); dinamik alt metinler: nem/görüş/basınç değerine göre kurallar (V4)
-- [ ] Günlük durum: öğlene en yakın kayıt; günlük min/max'a bugünün anlık değerini dahil et (V6, V8)
-- [ ] Saatleri şehrin `timezone` offset'iyle hesapla (V9); "Şimdi" = anlık veri, ardından 3 saatlik dilimler (V10)
-- [ ] Hata tipleri: `WeatherException` alt sınıfları (`NoApiKey`, `CityNotFound`, `Network`, `Unauthorized`) (V15)
-- [ ] Mock veriyi bugünün tarihine göre üret (V16)
-- [ ] Kayıtlı konumları `shared_preferences` ile sakla, açılışta toplu yenile (V13)
-- [ ] State'i `main.dart`'tan `WeatherController` (`ChangeNotifier`) içine taşı; konum silme parent üzerinden (V18)
-- [ ] Servis için birim testleri: JSON fixture → model (günlük gruplama, timezone, birimler)
+- [x] Model alanlarını sayısal yap: `windKmh`, `windDeg`, `pressureHpa`, `visibilityKm`, `sunrise`, `sunset`, `timezoneOffset`, `conditionCode` (V17) — `conditionCode` yerine `WeatherCondition` enum'u
+- [x] Geocoding + `lat/lon` ile sorgu (Bölüm 3.3)
+- [x] UV için Open-Meteo (`api.open-meteo.com/v1/forecast?...&daily=uv_index_max`, anahtarsız) veya OWM One Call 3.0 (V2) — Open-Meteo seçildi; düşerse UV "—"
+- [x] Çiğ noktası Magnus formülü (V3); dinamik alt metinler: nem/görüş/basınç değerine göre kurallar (V4)
+- [x] Günlük durum: öğlene en yakın kayıt; günlük min/max'a bugünün anlık değerini dahil et (V6, V8)
+- [x] Saatleri şehrin `timezone` offset'iyle hesapla (V9); "Şimdi" = anlık veri, ardından 3 saatlik dilimler (V10)
+- [x] Hata tipleri: `WeatherException` alt sınıfları (`NoApiKey`, `CityNotFound`, `Network`, `Unauthorized`, `Server`) (V15) — `lib/core/weather_exception.dart`; `.vscode/launch.json` key'i otomatik geçirir
+- [x] Mock veriyi bugünün tarihine göre üret (V16)
+- [x] Kayıtlı konumları `shared_preferences` ile sakla, açılışta toplu yenile (V13)
+- [x] State'i `main.dart`'tan `WeatherController` (`ChangeNotifier`) içine taşı; konum silme parent üzerinden (V18)
+- [x] Servis için birim testleri: JSON fixture → model (günlük gruplama, timezone, birimler)
 
 ### Faz 3 — İl görüntüsü
-- [ ] `provinces.dart` (81 il) + normalizasyon + eşleme testleri
-- [ ] 81 il görseli (asset) + `ATTRIBUTION.md`
-- [ ] Wikipedia yedeği + `cached_network_image`
-- [ ] Hero ve Konumlar kartlarında il fotoğrafı + hava durumu katmanı
-- [ ] Türkiye haritasında il silüeti: Bugün hero'sunun köşesinde küçük harita, Detaylar'da büyük harita (seçili il vurgulu, geçişte renk animasyonu)
+- [x] `provinces.dart` (81 il) + normalizasyon + eşleme testleri — eski adlar (Afyon, Antep, Urfa…), "ili/Province" eki, ilçe aramasında geocoding `state`, Türkiye içinde en yakın il merkezi; yurt dışı → il yok
+- [x] 81 il görseli (asset) + `ATTRIBUTION.md` — Wikimedia Commons, her birinin lisansı kontrol edildi (CC BY / BY-SA / CC0 / PD); 720 px WebP, toplam ~5 MB; kısa atıf `lib/data/province_photo_credits.dart`, fotoğrafın köşesinde gösteriliyor
+- [x] Wikipedia yedeği + `cached_network_image` — il dışı konumlarda tr→en Wikipedia özet görseli (harita/bayrak atlanır); ağ yoksa hava durumu gradyanı kalır
+- [x] Hero ve Konumlar kartlarında il fotoğrafı + hava durumu katmanı (`PlaceBackdrop`; azaltılmış hareket açıkken yavaş zoom kapalı)
+- [x] ~~Türkiye haritasında il silüeti~~ → yerine il haritası: Bugün ekranında ilçe sınırları ve her ilçenin üstünde hareketli hava simgesi (15 Ara 2026, kullanıcı isteği)
+  - *Not:* `flutter_svg` yerine Natural Earth (kamu malı) il sınırlarından üretilmiş sade JSON (`assets/turkey_provinces.json`, 26 KB) + `CustomPainter` kullanıldı: ek bağımlılık yok, vurgu rengi doğrudan boyanıyor.
 
 ### Faz 4 — Ekranları yeniden tasarla (Bölüm 2)
 - [ ] Bugün: il hero + birleşik sıcaklık/yağış grafiği (çubuk = yağış %, çizgi = sıcaklık) + 4 metrik
@@ -184,7 +185,7 @@ Her faz kendi başına çalışan, test edilen bir adım.
 |---|---|
 | `cached_network_image` | İl fotoğrafları ve yedek görseller için önbellek |
 | `shared_preferences` | Kayıtlı konumlar |
-| `flutter_svg` | Türkiye il haritası (Faz 3) |
+| ~~`flutter_svg`~~ | Gerek kalmadı: harita `CustomPainter` ile çiziliyor (Faz 3) |
 | `shimmer` | İskelet yükleme (isteğe bağlı; `flutter_animate` ile de yapılabilir) |
 
 ---

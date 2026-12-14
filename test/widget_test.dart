@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:skycast/main.dart';
+import 'package:skycast/widgets/floating_tab_bar.dart';
 
 void main() {
-  testWidgets('Uygulama açılır ve sekmeler arasında gezinilebilir', (WidgetTester tester) async {
+  testWidgets('Uygulama açılır ve sekmeler arasında gezinilebilir', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const MyApp());
     // Testlerde ağ istekleri başarısız olur; uygulama örnek veriye düşmeli.
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingTabBar), findsOneWidget);
     expect(find.text('Bugün'), findsWidgets);
 
     for (final label in ['Tahmin', 'Konumlar', 'Detaylar']) {
