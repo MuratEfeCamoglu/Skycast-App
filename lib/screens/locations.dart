@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
 import '../models/weather_models.dart';
 import '../theme/app_theme.dart';
@@ -8,23 +9,32 @@ import '../core/weather_condition.dart';
 import '../widgets/city_app_bar.dart';
 import '../widgets/place_backdrop.dart';
 
-// ==========================================
-// LOCATIONS SCREEN WIDGET
-// ==========================================
+/// "Diğer şehirler nasıl?": öneri listeli arama, il görselli kayıtlı konum kartları.
+/// Kartlar uzun basıp sürüklenerek sıralanır, sola kaydırılarak silinir.
 class LocationsScreen extends StatefulWidget {
   final List<SavedLocation> savedLocations;
   final ValueChanged<SavedLocation> onSelectCity;
   final Future<void> Function(SavedLocation) onRemove;
 
+  /// Aşağı çekince yeniden yükler.
+  final Future<void> Function() onRefresh;
+  final Future<List<GeoPlace>> Function(String) onSuggest;
+  final void Function(int oldIndex, int newIndex) onReorder;
+
   /// Başarılıysa null, değilse hata mesajı döner.
   final Future<String?> Function(String) onAddCity;
+  final Future<String?> Function(GeoPlace) onAddPlace;
 
   const LocationsScreen({
     super.key,
     required this.savedLocations,
     required this.onSelectCity,
     required this.onAddCity,
+    required this.onAddPlace,
+    required this.onSuggest,
+    required this.onReorder,
     required this.onRemove,
+    required this.onRefresh,
   });
 
   @override
@@ -32,58 +42,76 @@ class LocationsScreen extends StatefulWidget {
 }
 
 class _LocationsScreenState extends State<LocationsScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  bool _isSearching = false;
+  final _searchController = TextEditingController();
+  Timer? _debounce;
+  List<GeoPlace> _suggestions = const [];
+  bool _isAdding = false;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _handleSearchSubmit() async {
-    final query = _searchController.text.trim();
-    if (query.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Lütfen bir şehir adı girin.'),
-          backgroundColor: Colors.orange,
-          duration: Duration(seconds: 2),
-        ),
-      );
+  void _onQueryChanged(String text) {
+    _debounce?.cancel();
+    final q = text.trim();
+    if (q.length < 2) {
+      setState(() => _suggestions = const []);
       return;
     }
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      List<GeoPlace> result;
+      try {
+        result = await widget.onSuggest(q);
+      } catch (_) {
+        result =
+            const []; // Ağ hatası: öneri yok, Enter ile ekleme hatayı gösterir.
+      }
+      // Yanıt gelene kadar metin değiştiyse eski sonucu gösterme.
+      if (!mounted || _searchController.text.trim() != q) return;
+      setState(() => _suggestions = result);
+    });
+  }
 
-    setState(() => _isSearching = true);
-
-    final error = await widget.onAddCity(query);
-
+  Future<void> _add({GeoPlace? place}) async {
+    final query = _searchController.text.trim();
+    if (place == null && query.isEmpty) {
+      _snack('Lütfen bir şehir adı girin.', Colors.orange);
+      return;
+    }
+    _debounce?.cancel();
+    setState(() => _isAdding = true);
+    final error = place != null
+        ? await widget.onAddPlace(place)
+        : _suggestions.isNotEmpty
+        ? await widget.onAddPlace(_suggestions.first)
+        : await widget.onAddCity(query);
+    final name = place?.name ?? _suggestions.firstOrNull?.name ?? query;
     if (!mounted) return;
-    setState(() => _isSearching = false);
-
+    setState(() => _isAdding = false);
     if (error == null) {
       _searchController.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('"$query" konumlar listesine eklendi.'),
-          backgroundColor: Colors.green.shade600,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      setState(() => _suggestions = const []);
+      FocusScope.of(context).unfocus();
+      _snack('"$name" konumlar listesine eklendi.', Colors.green.shade600);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error),
-          backgroundColor: Colors.redAccent,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      _snack(error, Colors.redAccent);
     }
   }
 
-  Future<void> _removeLocation(SavedLocation location) async {
-    final name = location.city;
-    // Silme onayı
+  void _snack(String text, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        backgroundColor: color,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<bool> _confirmRemove(SavedLocation location) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -92,7 +120,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
           'Konumu Kaldır',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        content: Text('"$name" listenizden kaldırılsın mı?'),
+        content: Text('"${location.city}" listenizden kaldırılsın mı?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -103,375 +131,176 @@ class _LocationsScreenState extends State<LocationsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.red.shade400,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
             ),
             child: const Text('Kaldır'),
           ),
         ],
       ),
     );
-
     if (confirm == true) await widget.onRemove(location);
+    return false; // Listeden controller kaldırır.
   }
 
   @override
   Widget build(BuildContext context) {
+    final saved = widget.savedLocations;
     return Scaffold(
       appBar: const CityAppBar(title: 'Konumlar'),
-      body: SingleChildScrollView(
-        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.paddingOf(context).bottom + 24,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 20),
-
-            // 1. Arama Girişi
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: AppRadius.lgAll,
-                  border: Border.all(color: AppColors.border),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _searchController,
-                        enabled: !_isSearching,
-                        textInputAction: TextInputAction.search,
-                        onSubmitted: (_) => _handleSearchSubmit(),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: 'Şehir adı girin (örn: İstanbul)',
-                          hintStyle: TextStyle(color: Colors.grey),
-                          prefixIcon: Icon(
-                            LucideIcons.search,
-                            color: Colors.grey,
-                            size: 20,
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: EdgeInsets.symmetric(
-                            vertical: 16,
-                            horizontal: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: _isSearching
-                          ? const Padding(
-                              padding: EdgeInsets.all(12.0),
-                              child: SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.blue,
-                                ),
-                              ),
-                            )
-                          : ElevatedButton(
-                              onPressed: _handleSearchSubmit,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                elevation: 0,
-                              ),
-                              child: const Text(
-                                'Ekle',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // 2. Kaydedilen Konumlar
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Column(
+      body: RefreshIndicator(
+        onRefresh: widget.onRefresh,
+        child: ReorderableListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _searchField(),
+              if (_suggestions.isNotEmpty) _suggestionList(),
+              const SizedBox(height: 24),
+              Row(
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Kaydedilen Konumlar',
-                        style: AppText.sectionTitle,
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${widget.savedLocations.length} konum',
-                          style: TextStyle(
-                            color: Colors.blue.shade700,
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
+                  Expanded(
+                    child: Text(
+                      'Kayıtlı Konumlar',
+                      style: AppText.sectionTitle,
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  widget.savedLocations.isEmpty
-                      ? Container(
-                          padding: const EdgeInsets.all(32),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: AppRadius.lgAll,
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: const Center(
-                            child: Column(
-                              children: [
-                                Icon(
-                                  LucideIcons.mapPin,
-                                  size: 40,
-                                  color: Colors.grey,
-                                ),
-                                SizedBox(height: 12),
-                                Text(
-                                  'Henüz konum eklenmedi',
-                                  style: TextStyle(
-                                    color: Colors.grey,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: widget.savedLocations.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, idx) {
-                            final loc = widget.savedLocations[idx];
-                            return Dismissible(
-                                  key: ValueKey(loc.place.id),
-                                  direction: DismissDirection.endToStart,
-                                  background: Container(
-                                    alignment: Alignment.centerRight,
-                                    padding: const EdgeInsets.only(right: 20),
-                                    decoration: BoxDecoration(
-                                      color: Colors.red.shade400,
-                                      borderRadius: AppRadius.lgAll,
-                                    ),
-                                    child: const Icon(
-                                      LucideIcons.trash2,
-                                      color: Colors.white,
-                                      size: 22,
-                                    ),
-                                  ),
-                                  confirmDismiss: (_) async {
-                                    await _removeLocation(loc);
-                                    return false; // Listeden controller kaldırır
-                                  },
-                                  child: _LocationCard(
-                                    location: loc,
-                                    onTap: () => widget.onSelectCity(loc),
-                                  ),
-                                )
-                                .animate()
-                                .fadeIn(duration: 250.ms, delay: (idx * 80).ms)
-                                .moveX(
-                                  begin: -20,
-                                  end: 0,
-                                  duration: 250.ms,
-                                  delay: (idx * 80).ms,
-                                );
-                          },
-                        ),
+                  Text('${saved.length} konum', style: AppText.caption),
                 ],
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // 3. Hava Durumu İçgörüleri Kartı
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Container(
-                height: 150,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.blue.shade700, Colors.blue.shade400],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: AppRadius.lgAll,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.blue.withValues(alpha: 0.2),
-                      blurRadius: 15,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+              if (saved.length > 1) ...[
+                const SizedBox(height: 2),
+                Text(
+                  'Sıralamak için basılı tutup sürükleyin, silmek için sola kaydırın',
+                  style: AppText.caption,
                 ),
-                child: ClipRRect(
-                  borderRadius: AppRadius.lgAll,
-                  child: Stack(
+              ],
+              const SizedBox(height: 12),
+              if (saved.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(32),
+                  decoration: cardDecoration(),
+                  child: Column(
                     children: [
-                      Positioned.fill(
-                        child: Opacity(
-                          opacity: 0.1,
-                          child: Image.network(
-                            'https://images.unsplash.com/photo-1449824913935-59a10b8d2000?q=80&w=2070&auto=format&fit=crop',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) =>
-                                const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.all(24.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Hava Durumu İçgörüleri',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'Tüm dünyadan anlık ve hassas atmosferik veriler.',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      Icon(LucideIcons.mapPin, size: 40, color: Colors.grey),
+                      SizedBox(height: 12),
+                      Text('Henüz konum eklenmedi', style: AppText.caption),
                     ],
                   ),
                 ),
+            ],
+          ),
+          itemCount: saved.length,
+          onReorderItem: widget.onReorder,
+          itemBuilder: (context, idx) {
+            final loc = saved[idx];
+            return Padding(
+              key: ValueKey(loc.place.id),
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Dismissible(
+                key: ValueKey('dismiss-${loc.place.id}'),
+                direction: DismissDirection.endToStart,
+                background: Container(
+                  alignment: Alignment.centerRight,
+                  padding: const EdgeInsets.only(right: 20),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade400,
+                    borderRadius: AppRadius.lgAll,
+                  ),
+                  child: const Icon(
+                    LucideIcons.trash2,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+                confirmDismiss: (_) => _confirmRemove(loc),
+                child: _LocationCard(
+                  location: loc,
+                  onTap: () => widget.onSelectCity(loc),
+                ),
               ),
-            ),
-            const SizedBox(height: 20),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
-            // 4. Yeni Şehir Ekleme Paneli
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: Container(
-                padding: const EdgeInsets.all(28),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: AppRadius.lgAll,
-                  border: Border.all(color: Colors.grey.shade200, width: 1.5),
+  Widget _searchField() {
+    return Container(
+      decoration: cardDecoration(),
+      child: TextField(
+        controller: _searchController,
+        enabled: !_isAdding,
+        textInputAction: TextInputAction.search,
+        onChanged: _onQueryChanged,
+        onSubmitted: (_) => _add(),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+        decoration: InputDecoration(
+          hintText: 'Şehir veya ilçe ara',
+          hintStyle: TextStyle(color: AppColors.textSecondary),
+          prefixIcon: Icon(
+            LucideIcons.search,
+            color: AppColors.textSecondary,
+            size: 20,
+          ),
+          suffixIcon: _isAdding
+              ? const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : null,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 16),
+        ),
+      ),
+    );
+  }
+
+  Widget _suggestionList() {
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      decoration: cardDecoration(),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            for (final (i, p) in _suggestions.indexed) ...[
+              if (i > 0)
+                Divider(height: 1, indent: 52, color: AppColors.border),
+              ListTile(
+                leading: Icon(
+                  LucideIcons.mapPin,
+                  size: 20,
+                  color: AppColors.primary,
                 ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 60,
-                      height: 60,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEFF6FF),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        LucideIcons.plusCircle,
-                        color: Colors.blue,
-                        size: 28,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Yeni şehir ekleyin',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Arama kutusuna şehir adı yazıp "Ekle" tuşuna basın',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      onPressed: _isSearching
-                          ? null
-                          : () {
-                              // Arama kutusuna odaklan
-                              FocusScope.of(context).requestFocus(FocusNode());
-                              _handleSearchSubmit();
-                            },
-                      icon: const Icon(LucideIcons.search, size: 16),
-                      label: Text(
-                        _isSearching ? 'Aranıyor...' : 'Şehir Ara ve Ekle',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        disabledBackgroundColor: Colors.blue.shade300,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 28,
-                          vertical: 13,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        elevation: 3,
-                        shadowColor: Colors.blue.withValues(alpha: 0.3),
-                      ),
-                    ),
-                  ],
+                title: Text(
+                  p.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
+                subtitle: Text(
+                  [p.state, p.country].where((s) => s.isNotEmpty).join(', '),
+                  style: AppText.caption,
+                ),
+                trailing: Icon(
+                  LucideIcons.plus,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+                onTap: _isAdding ? null : () => _add(place: p),
               ),
-            ),
+            ],
           ],
         ),
       ),

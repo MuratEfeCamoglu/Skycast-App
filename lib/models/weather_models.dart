@@ -69,6 +69,8 @@ class DailyForecast {
     required this.high,
     required this.low,
     required this.condition,
+    this.hours = const [],
+    this.isTrend = false,
   });
 
   final String day;
@@ -76,6 +78,12 @@ class DailyForecast {
   final int high;
   final int low;
   final WeatherCondition condition;
+
+  /// O günün saat başı tahminleri (şehrin yerel saatiyle).
+  final List<HourlyForecast> hours;
+
+  /// Uzun vadeli (mevsimsel) eğilim: kesin tahmin değil, saatlik dökümü yok.
+  final bool isTrend;
 }
 
 class WeatherData {
@@ -225,7 +233,8 @@ const defaultSavedPlaces = [
 /// API key yokken gösterilen örnek veri; tarihler [now]'a göre üretilir.
 WeatherData buildMockWeather([DateTime? now]) {
   final n = now ?? DateTime.now();
-  const temps = [22, 24, 25, 23, 20, 18, 17, 19];
+  // 3 saatlik örnek değerler, saat başına yayılır (Şimdi + 24 saat).
+  const temps = [22, 24, 25, 23, 20, 18, 17, 19, 21];
   const conds = [
     WeatherCondition.partlyCloudy,
     WeatherCondition.clear,
@@ -235,24 +244,20 @@ WeatherData buildMockWeather([DateTime? now]) {
     WeatherCondition.rain,
     WeatherCondition.rain,
     WeatherCondition.cloudy,
+    WeatherCondition.partlyCloudy,
   ];
-  const rain = [0, 0, 10, 10, 30, 80, 90, 40];
-  final firstSlot = DateTime(
-    n.year,
-    n.month,
-    n.day,
-    n.hour - n.hour % 3,
-  ).add(const Duration(hours: 3));
+  const rain = [0, 0, 10, 10, 30, 80, 90, 40, 10];
+  final firstHour = DateTime(n.year, n.month, n.day, n.hour + 1);
   final hourly = [
-    for (var i = 0; i < 8; i++)
+    for (var i = 0; i <= 24; i++)
       HourlyForecast(
         time: i == 0
             ? 'Şimdi'
-            : Fmt.hourMinute(firstSlot.add(Duration(hours: 3 * (i - 1)))),
-        temp: temps[i],
-        condition: conds[i],
-        rainChance: rain[i],
-        feelsLike: temps[i] + 1,
+            : Fmt.hourMinute(firstHour.add(Duration(hours: i - 1))),
+        temp: temps[i ~/ 3],
+        condition: conds[i ~/ 3],
+        rainChance: rain[i ~/ 3],
+        feelsLike: temps[i ~/ 3] + 1,
       ),
   ];
   const highs = [26, 24, 22, 25, 27], lows = [18, 16, 15, 17, 18];
@@ -273,6 +278,20 @@ WeatherData buildMockWeather([DateTime? now]) {
           high: highs[i],
           low: lows[i],
           condition: dailyConds[i],
+          hours: [
+            for (var h = 0; h < 24; h++)
+              HourlyForecast(
+                time: Fmt.hourMinute(DateTime(2000, 1, 1, h)),
+                // Gece en düşük, 15:00'te en yüksek.
+                temp:
+                    lows[i] +
+                    (highs[i] - lows[i]) *
+                        (12 - (h - 15).abs()).clamp(0, 12) ~/
+                        12,
+                condition: dailyConds[i],
+                isNight: h < 6 || h >= 18,
+              ),
+          ],
         );
       }(),
   ];

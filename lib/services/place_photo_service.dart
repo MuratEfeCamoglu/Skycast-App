@@ -4,19 +4,25 @@ import 'package:flutter/widgets.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
 
+import '../data/district_highlights.dart';
 import '../data/province_photo_credits.dart';
 import '../data/provinces.dart';
 import '../models/weather_models.dart';
 
 /// Arka plan fotoğrafı ve lisansın istediği atıf satırı.
 class PlacePhoto {
-  const PlacePhoto(this.image, this.credit);
+  const PlacePhoto(this.image, this.credit, {this.caption});
 
   final ImageProvider image;
   final String credit;
+
+  /// Görseldeki yerin adı (ör. "Güvercinada Kalesi"); il fotoğrafında yok.
+  final String? caption;
 }
 
 /// Bir konumun fotoğrafını bulur:
+/// 0. İlçe → seçilmiş simge yerin ya da ilçe maddesinin Vikipedi/Wikidata
+///    görseli ([landmarkFor]); yüklenene ya da bulunamazsa il fotoğrafı kalır.
 /// 1. Türkiye ili → uygulamaya gömülü fotoğraf (çevrimdışı çalışır).
 /// 2. Diğerleri → Vikipedi özetindeki ana görsel (tr, yoksa en), önbellekli.
 /// 3. İkisi de yoksa null: çağıran hava durumu gradyanını gösterir.
@@ -36,6 +42,92 @@ class PlacePhotoService {
       AssetImage(province.assetPath),
       provincePhotoCredits[province.plate] ?? '',
     );
+  }
+
+  /// İlçenin simge yerinin görseli; tanımlı değilse ya da alınamazsa null.
+  Future<PlacePhoto?> landmarkPhoto(GeoPlace place) {
+    final landmark = landmarkFor(place);
+    if (landmark == null) return Future.value();
+    return _cache.putIfAbsent(
+      'landmark:${landmark.lang}:${landmark.article}',
+      () => _pageImage(landmark),
+    );
+  }
+
+  /// Vikipedi maddesinin ana görseli, ekran için 1280 px genişlikte.
+  ///
+  /// İlçe maddelerinin ana görseli çoğu zaman konum haritasıdır; o zaman
+  /// maddenin Wikidata kaydındaki görsel (P18) denenir.
+  Future<PlacePhoto?> _pageImage(DistrictLandmark landmark) async {
+    try {
+      final json = await _getJson(
+        Uri.https('${landmark.lang}.wikipedia.org', '/w/api.php', {
+          'action': 'query',
+          'prop': 'pageimages|pageprops',
+          'piprop': 'thumbnail',
+          'pithumbsize': '1280',
+          'ppprop': 'wikibase_item',
+          'redirects': '1',
+          'format': 'json',
+          'titles': landmark.article,
+        }),
+      );
+      final pages =
+          ((json?['query'] as Map<String, dynamic>?)?['pages'] as Map?)?.values;
+      final page = pages?.firstOrNull as Map?;
+      if (page == null || page.containsKey('missing')) return null;
+
+      final url = (page['thumbnail'] as Map?)?['source'] as String?;
+      if (url != null && _looksLikePhoto(url)) {
+        return PlacePhoto(
+          CachedNetworkImageProvider(url),
+          'Görsel: Vikipedi (${landmark.lang}) · Wikimedia Commons',
+          caption: landmark.title,
+        );
+      }
+
+      final item = (page['pageprops'] as Map?)?['wikibase_item'] as String?;
+      final file = item == null ? null : await _wikidataImage(item);
+      if (file == null || !_looksLikePhoto(file)) return null;
+      return PlacePhoto(
+        CachedNetworkImageProvider(
+          Uri.https('commons.wikimedia.org', '/wiki/Special:FilePath/$file', {
+            'width': '1280',
+          }).toString(),
+        ),
+        'Görsel: Wikimedia Commons',
+        caption: landmark.title,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Wikidata kaydının "görsel" (P18) dosya adı.
+  Future<String?> _wikidataImage(String item) async {
+    final json = await _getJson(
+      Uri.https('www.wikidata.org', '/w/api.php', {
+        'action': 'wbgetentities',
+        'ids': item,
+        'props': 'claims',
+        'format': 'json',
+      }),
+    );
+    final entity =
+        ((json?['entities'] as Map<String, dynamic>?)?[item]) as Map?;
+    final claims = ((entity?['claims'] as Map?)?['P18'] as List?) ?? const [];
+    for (final c in claims) {
+      final value =
+          (((c as Map)['mainsnak'] as Map?)?['datavalue'] as Map?)?['value'];
+      if (value is String) return value;
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> _getJson(Uri uri) async {
+    final res = await _client.get(uri).timeout(const Duration(seconds: 8));
+    if (res.statusCode != 200) return null;
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// Gömülü fotoğrafı olmayan yerler için Vikipedi görseli (yer adına göre önbellekli).
@@ -73,12 +165,16 @@ class PlacePhotoService {
     return null;
   }
 
-  /// Vikipedi bazen harita, bayrak ya da arma döndürür; onları fotoğraf saymayız.
+  /// Vikipedi bazen harita, bayrak ya da arma döndürür; onları fotoğraf
+  /// saymayız. [url] tam adres ya da yalnızca dosya adı olabilir.
   static bool _looksLikePhoto(String url) {
-    final file = Uri.decodeComponent(url.split('/').last).toLowerCase();
+    final path = url.split('?').first;
+    final file = Uri.decodeComponent(path.split('/').last).toLowerCase();
     if (file.contains('.svg')) return false;
+    // "arma" tek başına aranmaz: Marmaris, Marmara gibi adlara takılır.
     return !RegExp(
-      r'map|harita|location|locator|flag|bayra|coat|arma|logo|seal',
+      r'map|harita|location|locator|konum|districts|in_turkey|flag|bayra'
+      r'|coat_of_arms|coat of arms|arması|amblem|logo|seal',
     ).hasMatch(file);
   }
 }

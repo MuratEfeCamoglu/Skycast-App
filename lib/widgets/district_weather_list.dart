@@ -83,7 +83,7 @@ class _DistrictWeatherListState extends State<DistrictWeatherList> {
             }
             final items = snap.data ?? const [];
             if (items.isEmpty) {
-              return const _Placeholder(
+              return _Placeholder(
                 child: Text('İlçe bilgisi yok', style: AppText.caption),
               );
             }
@@ -95,7 +95,7 @@ class _DistrictWeatherListState extends State<DistrictWeatherList> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (noWeather)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.only(bottom: 8, left: 4),
                     child: Text(
                       'İlçe hava durumu şu an alınamadı.',
@@ -181,7 +181,7 @@ class _DistrictRow extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(0, 10, 16, 10),
             decoration: BoxDecoration(
               border: showDivider
-                  ? const Border(
+                  ? Border(
                       bottom: BorderSide(
                         color: AppColors.separator,
                         width: 0.5,
@@ -220,7 +220,7 @@ class _DistrictRow extends StatelessWidget {
                     child: Text(
                       '${w.temp}°',
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
@@ -229,9 +229,9 @@ class _DistrictRow extends StatelessWidget {
                     ),
                   ),
                 ] else
-                  const Text('—', style: AppText.caption),
+                  Text('—', style: AppText.caption),
                 const SizedBox(width: 6),
-                const Icon(
+                Icon(
                   LucideIcons.chevronRight,
                   size: 16,
                   color: AppColors.separator,

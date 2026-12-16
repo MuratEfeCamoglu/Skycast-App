@@ -210,14 +210,14 @@ class WeatherIconPainter extends CustomPainter {
       ..color = _sun
       ..strokeWidth = r * .32
       ..strokeCap = StrokeCap.round;
-    final turn =
-        t * 2 * pi / 8; // tur başına bir ışın aralığı: kesintisiz döngü
-    for (var i = 0; i < 8; i++) {
-      final a = turn + i * pi / 4;
-      final d = Offset(cos(a), sin(a));
-      canvas.drawLine(c + d * (r * 1.45), c + d * (r * 1.95), rays);
-    }
+    // Dönme yok: ışınlar ve gövde yavaşça nabız atar.
     final pulse = 1 + .05 * sin(t * 2 * pi);
+    final reach = r * (1.85 + .15 * sin(t * 2 * pi));
+    for (var i = 0; i < 8; i++) {
+      final a = i * pi / 4;
+      final d = Offset(cos(a), sin(a));
+      canvas.drawLine(c + d * (r * 1.45), c + d * reach, rays);
+    }
     canvas.drawCircle(c, r * pulse, Paint()..color = _sun);
     canvas.drawCircle(c, r * .7 * pulse, Paint()..color = _sunCore);
   }

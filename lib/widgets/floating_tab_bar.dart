@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/weather_ambience.dart';
 
 class FloatingTabItem {
   const FloatingTabItem({required this.icon, required this.label});
@@ -37,45 +38,50 @@ class FloatingTabBar extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+        // Kar yağarken çubuğun üstünde de kar birikir.
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: _radius,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
-                blurRadius: 30,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: _radius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: Container(
-                height: _height,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(
-                    alpha: reduceTransparency ? 1 : 0.72,
-                  ),
-                  borderRadius: _radius,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    width: 0.5,
-                  ),
+          position: DecorationPosition.foreground,
+          decoration: const SnowCapDecoration(radius: 32),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: _radius,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.10),
+                  blurRadius: 30,
+                  offset: const Offset(0, 10),
                 ),
-                child: Row(
-                  children: [
-                    for (final (i, item) in items.indexed)
-                      Expanded(
-                        child: _TabButton(
-                          item: item,
-                          selected: i == currentIndex,
-                          onTap: () => onTap(i),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: _radius,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                child: Container(
+                  height: _height,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(
+                      alpha: reduceTransparency ? 1 : 0.72,
+                    ),
+                    borderRadius: _radius,
+                    border: Border.all(
+                      color: AppColors.surface.withValues(alpha: 0.6),
+                      width: 0.5,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final (i, item) in items.indexed)
+                        Expanded(
+                          child: _TabButton(
+                            item: item,
+                            selected: i == currentIndex,
+                            onTap: () => onTap(i),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

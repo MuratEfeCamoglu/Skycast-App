@@ -17,11 +17,21 @@ void main() {
     expect(find.byType(FloatingTabBar), findsOneWidget);
     expect(find.text('Bugün'), findsWidgets);
 
-    for (final label in ['Tahmin', 'Konumlar', 'Detaylar']) {
+    for (final label in ['Tahmin', 'Konumlar', 'Detaylar', 'Ayarlar']) {
       await tester.tap(find.text(label).last);
       await tester.pump(const Duration(seconds: 2));
       expect(tester.takeException(), isNull);
     }
+
+    // Ayarlar: koyu tema seçilince uygulama koyu temaya geçer.
+    expect(find.text('Uygulama teması'), findsOneWidget);
+    await tester.tap(find.text('Koyu'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      Theme.of(tester.element(find.text('Uygulama teması'))).brightness,
+      Brightness.dark,
+    );
+    expect(tester.takeException(), isNull);
 
     // flutter_animate gecikme zamanlayıcılarının tamamlanmasını bekle.
     await tester.pumpWidget(const SizedBox());

@@ -1,371 +1,155 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/formatters.dart';
 import '../models/weather_models.dart';
 import '../theme/app_theme.dart';
 import '../widgets/city_app_bar.dart';
-import '../widgets/day_forecast_tile.dart';
+import '../widgets/gauges.dart';
 import '../widgets/metric_card.dart';
 
-// ==========================================
-// DETAILS SCREEN
-// ==========================================
-
+/// "Rakamların ayrıntısı": hero yok, her metrik görselleştirilmiş.
 class DetailsScreen extends StatelessWidget {
   final WeatherData data;
-  final GeoPlace place;
   final bool isLoading;
+
+  /// Aşağı çekince yeniden yükler.
+  final Future<void> Function() onRefresh;
 
   const DetailsScreen({
     super.key,
     required this.data,
-    required this.place,
+    required this.onRefresh,
     this.isLoading = false,
   });
 
+  /// iOS sistem renkleriyle UV seviyesi (WHO ölçeği).
+  static Color _uvColor(int uv) => uv <= 2
+      ? const Color(0xFF34C759)
+      : uv <= 5
+      ? const Color(0xFFFFCC00)
+      : uv <= 7
+      ? const Color(0xFFFF9500)
+      : uv <= 10
+      ? const Color(0xFFFF3B30)
+      : const Color(0xFFAF52DE);
+
   @override
   Widget build(BuildContext context) {
+    final uv = data.uvIndex;
     return Scaffold(
       appBar: CityAppBar(title: data.city, isLoading: isLoading),
-      body: SingleChildScrollView(
-        // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.paddingOf(context).bottom + 24,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          // Yüzen sekme çubuğu kadar boşluk (Scaffold.extendBody).
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
           children: [
-            const SizedBox(height: 20),
-
-            // Ana Sıcaklık Göstergesi
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: _TemperatureHeader(data: data),
+            MetricGrid(
+              children: [
+                MetricCard(
+                  label: 'UV İndeksi',
+                  value: uv == null ? '—' : '$uv · ${Fmt.uvLabel(uv)}',
+                  subtext: Fmt.uvNote(uv),
+                  icon: LucideIcons.sun,
+                  graphic: ArcGauge(
+                    fraction: (uv ?? 0) / 11,
+                    color: uv == null ? AppColors.border : _uvColor(uv),
+                    value: uv?.toString() ?? '—',
+                    unit: uv == null ? '' : Fmt.uvLabel(uv),
+                  ),
+                ),
+                MetricCard(
+                  label: 'Nem',
+                  value: '%${data.humidity}',
+                  subtext: Fmt.dewPointNote(data.dewPoint),
+                  icon: LucideIcons.droplets,
+                  graphic: ArcGauge(
+                    fraction: data.humidity / 100,
+                    color: AppColors.primary,
+                    value: '%${data.humidity}',
+                  ),
+                ),
+                MetricCard(
+                  label: 'Rüzgar',
+                  value: Fmt.windSpeed(data.windKmh),
+                  subtext: Fmt.windNote(data.windKmh, data.windDirection),
+                  icon: LucideIcons.wind,
+                  graphic: WindCompass(deg: data.windDeg, kmh: data.windKmh),
+                ),
+                MetricCard(
+                  label: 'Basınç',
+                  value: '${data.pressureHpa} hPa',
+                  subtext: Fmt.pressureNote(data.pressureHpa),
+                  icon: LucideIcons.gauge,
+                  // Deniz seviyesinde gözlenen aralığın büyük kısmı: 960–1060 hPa.
+                  graphic: ArcGauge(
+                    fraction: (data.pressureHpa - 960) / 100,
+                    color: const Color(0xFF5856D6),
+                    value: '${data.pressureHpa}',
+                    unit: 'hPa',
+                  ),
+                ),
+                MetricCard(
+                  label: 'Görüş',
+                  value: Fmt.visibility(data.visibilityKm),
+                  subtext: Fmt.visibilityNote(data.visibilityKm),
+                  icon: LucideIcons.eye,
+                  graphic: ArcGauge(
+                    fraction: (data.visibilityKm ?? 0) / 20,
+                    color: const Color(0xFF30B0C7),
+                    value: Fmt.visibility(data.visibilityKm),
+                  ),
+                ),
+                MetricCard(
+                  label: 'Hissedilen',
+                  value: '${data.feelsLike}°',
+                  subtext: Fmt.feelsLikeNote(data.temp, data.feelsLike),
+                  icon: LucideIcons.thermometer,
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-
-            // 2 Kolonlu Metrik Izgarası
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: _buildMetricGrid(data),
-            ),
-            const SizedBox(height: 20),
-
-            // Harita Kartı
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              child: _MapDetailCard(data: data),
-            ),
-            const SizedBox(height: 20),
-
-            // 3 Günlük Tahmin
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: cardDecoration(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Yakın Tahmin', style: AppText.sectionTitle),
+                  Row(
+                    children: [
+                      Icon(
+                        LucideIcons.sunrise,
+                        size: 16,
+                        color: AppColors.accentIcon,
+                      ),
+                      SizedBox(width: 6),
+                      Text('GÜN DOĞUMU VE BATIMI', style: AppText.overline),
+                    ],
+                  ),
                   const SizedBox(height: 12),
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: data.daily.length > 3 ? 3 : data.daily.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, idx) {
-                      return DayForecastTile(
-                        day: data.daily[idx],
-                        showDetails: false,
-                      ).animate().scale(
-                        duration: 200.ms,
-                        delay: (idx * 80).ms,
-                        begin: const Offset(0.95, 0.95),
-                      );
-                    },
+                  SunArc(
+                    sunrise: data.sunrise,
+                    sunset: data.sunset,
+                    timezoneOffset: data.timezoneOffset,
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMetricGrid(WeatherData data) {
-    return MetricGrid(
-      children: [
-        MetricCard(
-          label: 'Nem',
-          value: '%${data.humidity}',
-          subtext: Fmt.dewPointNote(data.dewPoint),
-          icon: LucideIcons.droplets,
-        ),
-        MetricCard(
-          label: 'Rüzgar',
-          value: Fmt.windSpeed(data.windKmh),
-          subtext: Fmt.windNote(data.windKmh, data.windDirection),
-          icon: LucideIcons.wind,
-        ),
-        MetricCard(
-          label: 'UV İndeksi',
-          value: data.uvIndex == null
-              ? '—'
-              : '${data.uvIndex} · ${Fmt.uvLabel(data.uvIndex!)}',
-          subtext: Fmt.uvNote(data.uvIndex),
-          icon: LucideIcons.sun,
-        ),
-        MetricCard(
-          label: 'Basınç',
-          value: '${data.pressureHpa} hPa',
-          subtext: Fmt.pressureNote(data.pressureHpa),
-          icon: LucideIcons.compass,
-        ),
-        MetricCard(
-          label: 'Görüş',
-          value: Fmt.visibility(data.visibilityKm),
-          subtext: Fmt.visibilityNote(data.visibilityKm),
-          icon: LucideIcons.eye,
-        ),
-        MetricCard(
-          label: 'Hissedilen',
-          value: '${data.feelsLike}°',
-          subtext: Fmt.feelsLikeNote(data.temp, data.feelsLike),
-          icon: LucideIcons.thermometer,
-        ),
-      ],
-    );
-  }
-}
-
-// ==========================================
-// Sıcaklık Başlığı
-// ==========================================
-class _TemperatureHeader extends StatelessWidget {
-  final WeatherData data;
-  const _TemperatureHeader({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-          padding: const EdgeInsets.all(24),
-          decoration: cardDecoration(),
-          child: Column(
-            children: [
-              Text(
-                Fmt.todayLabel(),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textSecondary,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${data.temp}',
-                    style: TextStyle(
-                      fontSize: 80,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                      letterSpacing: -4,
-                      height: 1,
-                    ),
-                  ),
-                  Text(
-                    '°',
-                    style: TextStyle(
-                      fontSize: 50,
-                      fontWeight: FontWeight.w300,
-                      color: Colors.blue.shade300,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                data.condition.label(isNight: data.isNight),
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _Badge(
-                    label: 'En Y: ${data.high}°',
-                    color: Colors.orange.shade100,
-                    textColor: Colors.orange.shade800,
-                  ),
-                  const SizedBox(width: 12),
-                  _Badge(
-                    label: 'En D: ${data.low}°',
-                    color: Colors.blue.shade50,
-                    textColor: Colors.blue.shade700,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        )
-        .animate()
-        .fadeIn(duration: 350.ms)
-        .moveY(begin: 15, end: 0, duration: 350.ms);
-  }
-}
-
-class _Badge extends StatelessWidget {
-  final String label;
-  final Color color;
-  final Color textColor;
-  const _Badge({
-    required this.label,
-    required this.color,
-    required this.textColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-      decoration: BoxDecoration(color: color, borderRadius: AppRadius.lgAll),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.bold,
-          color: textColor,
-        ),
-      ),
-    );
-  }
-}
-
-// ==========================================
-// Harita Kartı
-// ==========================================
-class _MapDetailCard extends StatelessWidget {
-  final WeatherData data;
-  const _MapDetailCard({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    final mapUrl =
-        'https://static-maps.yandex.ru/1.x/?lang=tr_TR&ll=${data.lon},${data.lat}&z=10&l=map&size=450,250';
-
-    return GestureDetector(
-      onTap: () async {
-        final url = Uri.parse(
-          'https://www.openstreetmap.org/#map=13/${data.lat}/${data.lon}',
-        );
-        try {
-          await launchUrl(url, mode: LaunchMode.externalApplication);
-        } catch (_) {
-          await launchUrl(url, mode: LaunchMode.platformDefault);
-        }
-      },
-      child: Container(
-        height: 170,
-        decoration: BoxDecoration(
-          borderRadius: AppRadius.lgAll,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
+            const SizedBox(height: 16),
+            Text(
+              'Hava durumu verisi: ${data.source}',
+              textAlign: TextAlign.center,
+              style: AppText.caption,
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: AppRadius.lgAll,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Image.network(
-                  mapUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: Colors.blue.shade50,
-                    child: const Center(
-                      child: Icon(
-                        LucideIcons.map,
-                        size: 48,
-                        color: Colors.blue,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.5),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 16,
-                left: 20,
-                right: 20,
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        LucideIcons.compass,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Yerel Tahmin Haritası',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        LucideIcons.externalLink,
-                        color: Colors.white,
-                        size: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          ].animate(interval: 40.ms).fadeIn(duration: 250.ms),
         ),
       ),
     );

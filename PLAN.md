@@ -161,21 +161,28 @@ Her faz kendi başına çalışan, test edilen bir adım.
   - *Not:* `flutter_svg` yerine Natural Earth (kamu malı) il sınırlarından üretilmiş sade JSON (`assets/turkey_provinces.json`, 26 KB) + `CustomPainter` kullanıldı: ek bağımlılık yok, vurgu rengi doğrudan boyanıyor.
 
 ### Faz 4 — Ekranları yeniden tasarla (Bölüm 2)
-- [ ] Bugün: il hero + birleşik sıcaklık/yağış grafiği (çubuk = yağış %, çizgi = sıcaklık) + 4 metrik
-- [ ] Tahmin: sıcaklık aralığı çubuklu 5 günlük liste, açılır gün detayı
-- [ ] Konumlar: arama önerileri (geocoding), il görselli kartlar, sürükle-sırala; dolgu kartlarını kaldır
-- [ ] Detaylar: UV/nem/basınç gauge'ları, rüzgar pusulası, gün doğumu/batımı yayı
-- [ ] Harita: "Yağış Haritası" ya gerçek yağış katmanına (OWM tile `precipitation_new`) bağlanır ya da buton kaldırılır (G6)
+- [x] Bugün: il hero + birleşik sıcaklık/yağış grafiği (çubuk = yağış %, çizgi = sıcaklık) + 4 metrik — saatlik kart şeridi grafiğin altındaki saat + ikon etiketlerine taşındı (`HourlyChart`)
+- [x] Tahmin: sıcaklık aralığı çubuklu 5 günlük liste, açılır gün detayı — `DailyForecast.hours` (o günün 3 saatlik dilimleri; bugün geçmiş saatler atlanır); hero ve alt metrik kartları kaldırıldı
+- [x] Konumlar: arama önerileri (geocoding, 350 ms bekleme), il görselli kartlar, sürükle-sırala (kalıcı); dolgu kartları kaldırıldı
+- [x] Detaylar: UV/nem/basınç/görüş yay göstergeleri, rüzgar pusulası, gün doğumu/batımı yayı (`lib/widgets/gauges.dart`); hero, harita ve "Yakın Tahmin" kaldırıldı
+- [x] Harita: buton kaldırıldı (G6). OWM yağış katmanı anahtar + harita paketi gerektiriyordu; `url_launcher` bağımlılığı da gitti
 
 ### Faz 5 — Animasyon ve cila
-- [ ] Sekmeler `IndexedStack` + fade-through geçişi (G1); scroll konumu korunur
-- [ ] Yüklemede iskelet (shimmer), şehir değişiminde içerik çapraz geçişi (G2)
-- [ ] Sıcaklık sayısı eski değerden yeniye sayarak geçsin (`TweenAnimationBuilder`)
-- [ ] Hava durumu ikonları: güneşte yavaş nabız (dönme yerine), yağmurda düşen damla parçacıkları, karda yavaş kar; gece ay + yıldız (G4, G5)
-- [ ] `MediaQuery.disableAnimations` açıkken tekrar eden animasyonlar durur (G4)
-- [ ] Grafik: gerçek saat etiketleri, özel tooltip, çizim animasyonu (G8)
-- [ ] Pull-to-refresh
-- [ ] Gece/gündüz paleti (hero gradyanları), isteğe bağlı karanlık tema
+- [x] Sekmeler `IndexedStack` + belirme geçişi (G1); scroll konumu korunur, gizli sekmelerin animasyonları `TickerMode` ile durur
+- [x] İlk veri gelene kadar iskelet (shimmer) — açılışta artık örnek veri görünmez; iskeletten içeriğe çapraz geçiş (G2). Şehir değişiminde fotoğraf çapraz geçer, sıcaklık sayar, grafik yeniden çizilir
+- [x] Sıcaklık sayısı eski değerden yeniye sayarak geçer (`TweenAnimationBuilder`)
+- [x] Hava durumu ikonları: güneş dönmek yerine nabız atar; yağmur damlası, kar, gece ay + yıldız zaten `AnimatedWeatherIcon`'da. Hero da artık bu ikonu kullanıyor (G4, G5)
+- [x] `MediaQuery.disableAnimations` açıkken tekrar eden animasyonlar durur (G4) — hero'nun eski sonsuz `rotate`'i bunu yok sayıyordu, kaldırıldı
+- [x] Grafik: çizgi soldan sağa çizilir (G8)
+- [x] Pull-to-refresh (dört sekme)
+- [x] Gece/gündüz hero gradyanları (`gradient(isNight:)`, Faz 3'ten). Karanlık tema yapılmadı (isteğe bağlıydı)
+- Not: hero sabit 340 px yerine en az 340 px; küçük ekranda taşmak yerine uzar
+
+### Faz 6 — Karanlık tema
+- [x] Açık/karanlık `AppPalette` (iOS sistem renkleri); `AppColors`/`AppText` geçerli paleti okur
+- [x] Sistem ayarını izler (`ThemeMode.system`); değişimde sayfa ağacı yeniden kurulur — veri ve seçili sekme korunur, scroll başa döner
+- [x] Harita dolgusu/sınırları, yüzen sekme çubuğu ve rozetler palete bağlandı
+- Uygulama içi tema seçici yok (yalnız sistem)
 
 ---
 

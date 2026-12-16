@@ -20,6 +20,7 @@ class WeatherController extends ChangeNotifier {
   WeatherData _data = buildMockWeather();
   GeoPlace _place = istanbul;
   bool _isLoading = false;
+  bool _hasLiveData = false;
   String? _error;
   List<SavedLocation> _saved = const [];
 
@@ -31,6 +32,9 @@ class WeatherController extends ChangeNotifier {
   /// Gösterilen verinin konumu (il fotoğrafı ve harita için).
   GeoPlace get place => _place;
   bool get isLoading => _isLoading;
+
+  /// İlk gerçek veri gelene kadar örnek veri yerine iskelet gösterilir.
+  bool get showSkeleton => _isLoading && !_hasLiveData;
   String? get error => _error;
   List<SavedLocation> get savedLocations => List.unmodifiable(_saved);
 
@@ -52,6 +56,7 @@ class WeatherController extends ChangeNotifier {
       if (id != _requestId) return;
       _data = data;
       _place = place;
+      _hasLiveData = true;
       _updateSaved(place, data);
     } catch (e) {
       if (id != _requestId) return;
@@ -63,17 +68,37 @@ class WeatherController extends ChangeNotifier {
 
   /// Şehri arar ve listeye ekler. Başarılıysa null, değilse kullanıcıya gösterilecek mesaj.
   /// Bulunamayan şehir listeye eklenmez.
+  /// Gösterilen konumu yeniden yükler (pull-to-refresh).
+  Future<void> refresh() => load(_place);
+
   Future<String?> addCity(String query) async {
     final q = query.trim();
     if (q.isEmpty) return 'Lütfen bir şehir adı girin.';
     try {
-      final place = (await _service.searchPlaces(q)).first;
-      final duplicate = _saved.any(
-        (l) =>
-            l.place.id == place.id ||
-            l.city.toLowerCase() == place.name.toLowerCase(),
-      );
-      if (duplicate) return '"${place.name}" zaten listenizde.';
+      return await addPlace((await _service.searchPlaces(q)).first);
+    } catch (e) {
+      return _message(e);
+    }
+  }
+
+  /// Arama önerileri (geocoding). Bulunamazsa boş liste; ağ hatası fırlatılır.
+  Future<List<GeoPlace>> suggest(String query) async {
+    try {
+      return await _service.searchPlaces(query.trim());
+    } on CityNotFoundException {
+      return const [];
+    }
+  }
+
+  /// Seçilen konumu listeye ekler. Başarılıysa null, değilse kullanıcı mesajı.
+  Future<String?> addPlace(GeoPlace place) async {
+    final duplicate = _saved.any(
+      (l) =>
+          l.place.id == place.id ||
+          l.city.toLowerCase() == place.name.toLowerCase(),
+    );
+    if (duplicate) return '"${place.name}" zaten listenizde.';
+    try {
       final weather = await _service.fetchWeather(place);
       _saved = [..._saved, SavedLocation(place: place).withWeather(weather)];
       notifyListeners();
@@ -82,6 +107,16 @@ class WeatherController extends ChangeNotifier {
     } catch (e) {
       return _message(e);
     }
+  }
+
+  /// Sürükle-sırala: [newIndex], öğe çıkarıldıktan sonraki listedeki yeri.
+  Future<void> reorder(int oldIndex, int newIndex) async {
+    final list = [..._saved];
+    final item = list.removeAt(oldIndex);
+    list.insert(newIndex, item);
+    _saved = list;
+    notifyListeners();
+    await _store.save(_saved);
   }
 
   Future<void> remove(SavedLocation location) async {

@@ -34,7 +34,6 @@ dependencies:
   lucide_icons_flutter: ^3.1.20
   flutter_animate: ^4.5.2
   fl_chart: ^1.2.0
-  url_launcher: ^6.3.2
   http: ^1.2.0
   shared_preferences: ^2.5.6
   cached_network_image: ^4.1.1

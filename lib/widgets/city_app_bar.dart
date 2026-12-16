@@ -20,7 +20,7 @@ class CityAppBar extends StatelessWidget implements PreferredSizeWidget {
           Flexible(child: Text(title, overflow: TextOverflow.ellipsis)),
           if (isLoading) ...[
             const SizedBox(width: 10),
-            const SizedBox(
+            SizedBox(
               width: 16,
               height: 16,
               child: CircularProgressIndicator(

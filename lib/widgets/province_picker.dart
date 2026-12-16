@@ -52,18 +52,14 @@ class ProvincePickerButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                LucideIcons.mapPin,
-                size: 16,
-                color: AppColors.primary,
-              ),
+              Icon(LucideIcons.mapPin, size: 16, color: AppColors.primary),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
@@ -72,7 +68,7 @@ class ProvincePickerButton extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 4),
-              const Icon(
+              Icon(
                 LucideIcons.chevronDown,
                 size: 16,
                 color: AppColors.textSecondary,
@@ -130,9 +126,7 @@ class _ProvinceSheetState extends State<_ProvinceSheet> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Row(
               children: [
-                const Expanded(
-                  child: Text('İl Seç', style: AppText.sectionTitle),
-                ),
+                Expanded(child: Text('İl Seç', style: AppText.sectionTitle)),
                 CupertinoButton(
                   padding: EdgeInsets.zero,
                   onPressed: () => Navigator.pop(context),
@@ -150,9 +144,7 @@ class _ProvinceSheetState extends State<_ProvinceSheet> {
           ),
           Expanded(
             child: shown.isEmpty
-                ? const Center(
-                    child: Text('Eşleşen il yok', style: AppText.caption),
-                  )
+                ? Center(child: Text('Eşleşen il yok', style: AppText.caption))
                 : ListView.builder(
                     controller: scroll,
                     padding: EdgeInsets.fromLTRB(
@@ -175,7 +167,7 @@ class _ProvinceSheetState extends State<_ProvinceSheet> {
                               width: 32,
                               child: Text(
                                 p.plateCode,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textSecondary,
                                   fontFeatures: [FontFeature.tabularFigures()],
@@ -185,7 +177,7 @@ class _ProvinceSheetState extends State<_ProvinceSheet> {
                             Expanded(
                               child: Text(
                                 p.name,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 17,
                                   color: AppColors.textPrimary,
                                   letterSpacing: -0.4,
@@ -193,7 +185,7 @@ class _ProvinceSheetState extends State<_ProvinceSheet> {
                               ),
                             ),
                             if (isSelected)
-                              const Icon(
+                              Icon(
                                 LucideIcons.check,
                                 size: 18,
                                 color: AppColors.primary,
@@ -242,7 +234,7 @@ class _GroupedRow extends StatelessWidget {
           decoration: BoxDecoration(
             border: last
                 ? null
-                : const Border(
+                : Border(
                     bottom: BorderSide(color: AppColors.separator, width: 0.5),
                   ),
           ),
