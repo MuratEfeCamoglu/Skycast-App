@@ -12,11 +12,16 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Ayrı sayfa olarak açılır: zemini kendisi çizer. Tema değişince
+    // const parçalar da yeni paleti alsın diye parlaklığa göre yeniden kurulur.
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Ayarlar')),
       body: ListenableBuilder(
         listenable: settings,
         builder: (context, _) => ListView(
+          key: ValueKey(dark),
           padding: EdgeInsets.fromLTRB(
             20,
             12,

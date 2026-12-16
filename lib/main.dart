@@ -7,7 +7,6 @@ import 'screens/weatherscreen.dart';
 import 'screens/forecast.dart';
 import 'screens/locations.dart';
 import 'screens/details.dart';
-import 'screens/settings.dart';
 import 'theme/app_theme.dart';
 import 'theme/weather_ambience.dart';
 import 'widgets/floating_tab_bar.dart';
@@ -55,27 +54,34 @@ class _MyAppState extends State<MyApp> {
         themeAnimationDuration: Duration.zero,
         // Erişilebilirlik tercihleri tüm uygulamaya; hava efektleri her
         // şeyin (sayfalar, sekme çubuğu, sayfa kağıtları) üstünde.
-        builder: (context, child) => MediaQuery(
-          data: _settings.apply(MediaQuery.of(context)),
-          child: Stack(
-            children: [
-              child!,
-              Positioned.fill(
-                child: WeatherEffects(enabled: _settings.weatherEffects),
+        builder: (context, child) {
+          // Palet burada, tüm sayfalardan (açılan Ayarlar dahil) önce seçilir.
+          AppColors.palette = Theme.of(context).brightness == Brightness.dark
+              ? AppPalette.dark
+              : AppPalette.light;
+          return SettingsScope(
+            settings: _settings,
+            child: MediaQuery(
+              data: _settings.apply(MediaQuery.of(context)),
+              child: Stack(
+                children: [
+                  child!,
+                  Positioned.fill(
+                    child: WeatherEffects(enabled: _settings.weatherEffects),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        home: MainShell(settings: _settings),
+            ),
+          );
+        },
+        home: const MainShell(),
       ),
     );
   }
 }
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.settings});
-
-  final SettingsController settings;
+  const MainShell({super.key});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -126,8 +132,8 @@ class _MainShellState extends State<MainShell>
   }
 
   Widget _buildShell() {
+    // Palet MaterialApp.builder'da seçilir; burada yalnızca yeniden kurulum anahtarı.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    AppColors.palette = dark ? AppPalette.dark : AppPalette.light;
     final data = _controller.data;
     final isLoading = _controller.isLoading;
     final errorMessage = _controller.error;
@@ -187,7 +193,6 @@ class _MainShellState extends State<MainShell>
           onRefresh: _controller.refresh,
         ),
       ),
-      SettingsScreen(settings: widget.settings),
     ];
 
     // Parlaklık değişince sayfalar yeniden kurulur: sabit (const) widget'lar
@@ -196,12 +201,16 @@ class _MainShellState extends State<MainShell>
       key: ValueKey(dark),
       child: _Backdrop(
         ambience: ambience,
-        child: _scaffold(pages, errorMessage),
+        child: _scaffold(pages, errorMessage, ambience),
       ),
     );
   }
 
-  Widget _scaffold(List<Widget> pages, String? errorMessage) {
+  Widget _scaffold(
+    List<Widget> pages,
+    String? errorMessage,
+    Ambience? ambience,
+  ) {
     return Scaffold(
       // İçerik yüzen sekme çubuğunun altından kayar.
       extendBody: true,
@@ -226,10 +235,13 @@ class _MainShellState extends State<MainShell>
               left: 0,
               right: 0,
               child: SafeArea(
+                // Başlık çubuğunun altında: Ayarlar düğmesini örtmez.
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    kToolbarHeight + 4,
+                    16,
+                    8,
                   ),
                   child: Material(
                     elevation: 4,
@@ -281,12 +293,26 @@ class _MainShellState extends State<MainShell>
         child: FloatingTabBar(
           currentIndex: _currentIndex,
           onTap: _selectTab,
-          items: const [
-            FloatingTabItem(icon: LucideIcons.sun, label: 'Bugün'),
-            FloatingTabItem(icon: LucideIcons.calendarDays, label: 'Tahmin'),
-            FloatingTabItem(icon: LucideIcons.mapPin, label: 'Konumlar'),
-            FloatingTabItem(icon: LucideIcons.gauge, label: 'Detaylar'),
-            FloatingTabItem(icon: LucideIcons.settings, label: 'Ayarlar'),
+          items: [
+            // "Bugün" simgesi seçili ilin anlık havasını gösterir.
+            FloatingTabItem(
+              icon:
+                  ambience?.condition.icon(isNight: ambience.isNight) ??
+                  LucideIcons.cloudSun,
+              label: 'Bugün',
+            ),
+            const FloatingTabItem(
+              icon: LucideIcons.calendarRange,
+              label: 'Tahmin',
+            ),
+            const FloatingTabItem(
+              icon: LucideIcons.mapPinned,
+              label: 'Konumlar',
+            ),
+            const FloatingTabItem(
+              icon: LucideIcons.chartSpline,
+              label: 'Detaylar',
+            ),
           ],
         ),
       ),

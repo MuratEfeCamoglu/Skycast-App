@@ -83,3 +83,15 @@ class SettingsController extends ChangeNotifier {
     disableAnimations: system.disableAnimations || _reduceMotion,
   );
 }
+
+/// Ayarlara ağacın her yerinden (açılan sayfalar dahil) erişim.
+class SettingsScope extends InheritedNotifier<SettingsController> {
+  const SettingsScope({
+    super.key,
+    required SettingsController settings,
+    required super.child,
+  }) : super(notifier: settings);
+
+  static SettingsController? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsScope>()?.notifier;
+}
