@@ -45,6 +45,32 @@ void main() {
     expect(c.savedLocations, hasLength(before));
   });
 
+  test('sürükle-sırala kalıcıdır', () async {
+    final c = WeatherController(service: _offline());
+    await c.init();
+    await c.reorder(0, 2); // Ankara en sona
+    expect(c.savedLocations.map((l) => l.city), ['İzmir', 'Antalya', 'Ankara']);
+    await c.reorder(2, 0); // geri başa
+    final stored = await LocationStore().load();
+    expect(stored!.map((l) => l.city), ['Ankara', 'İzmir', 'Antalya']);
+  });
+
+  test(
+    'öneri: bulunamazsa boş liste, aynı konum ikinci kez eklenmez',
+    () async {
+      final c = WeatherController(
+        service: WeatherService(
+          client: MockClient((_) async => http.Response('[]', 200)),
+          apiKey: 'test-key',
+        ),
+      );
+      await c.init();
+      expect(await c.suggest('Xyz'), isEmpty);
+      final msg = await c.addPlace(c.savedLocations.first.place);
+      expect(msg, contains('zaten'));
+    },
+  );
+
   test('silme kalıcıdır', () async {
     final c = WeatherController(service: _offline());
     await c.init();

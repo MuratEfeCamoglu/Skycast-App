@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,10 +7,6 @@ import 'package:skycast/core/weather_condition.dart';
 import 'package:skycast/core/weather_exception.dart';
 import 'package:skycast/models/weather_models.dart';
 import 'package:skycast/services/weather_service.dart';
-
-Map<String, dynamic> _fixture(String name) =>
-    jsonDecode(File('test/fixtures/$name.json').readAsStringSync())
-        as Map<String, dynamic>;
 
 const _tokyo = GeoPlace(name: 'Tokyo', lat: 35.69, lon: 139.69, country: 'JP');
 
@@ -69,21 +64,31 @@ void main() {
       expect(w.source, 'Open-Meteo');
     });
 
-    test('saatlik: Şimdi + 3 saat arayla yerel saatler', () {
+    test('saatlik: Şimdi + saat başı yerel saatler', () {
       expect(w.hourly.first.time, 'Şimdi');
       expect(w.hourly.skip(1).map((h) => h.time).take(3), [
+        '11:00',
+        '12:00',
         '13:00',
-        '16:00',
-        '19:00',
       ]);
-      expect(w.hourly[1].condition, WeatherCondition.rain);
-      expect(w.hourly[3].isNight, isTrue);
+      expect(w.hourly[2].condition, WeatherCondition.rain);
+      // Fixture 23:00'te bitiyor: 11:00…23:00 = 13 saat.
+      expect(w.hourly, hasLength(14));
+      expect(w.hourly.last.isNight, isTrue);
     });
 
     test('gün doğumu UTC ana çevrilir', () {
       expect(w.sunrise, DateTime.utc(2026, 12, 13, 21, 43));
       expect(w.daily.first.day, 'Bugün');
       expect(w.daily.length, 3);
+    });
+
+    test('gün dökümü: o günün saat başı tahminleri', () {
+      // Anlık 10:15: bugün 10:00'dan önceki saatler atlanır.
+      expect(w.daily.first.hours.first.time, '10:00');
+      expect(w.daily.first.hours, hasLength(14));
+      expect(w.daily.first.hours[2].rainChance, 70);
+      expect(w.daily[1].hours, isEmpty); // fixture'da saatlik veri yok
     });
 
     test('WMO kodları', () {
@@ -95,67 +100,43 @@ void main() {
     });
   });
 
-  group('parseWeather (Tokyo fixture, UTC+9)', () {
-    late WeatherData w;
-    setUp(() {
-      w = WeatherService.parseWeather(
+  group('aylık tahmin (mevsimsel eğilim)', () {
+    final seasonal = <String, dynamic>{
+      'daily': {
+        'time': ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'],
+        'temperature_2m_max': [9.0, 10.0, 12.0, 14.0],
+        'temperature_2m_max_member01': [11.0, 12.0, 14.0, 16.0],
+        'temperature_2m_min': [1.0, 2.0, 3.0, 4.0],
+        'temperature_2m_min_member01': [3.0, 4.0, 5.0, 6.0],
+        'weather_code': [3, 61, 71, 0],
+      },
+    };
+
+    test('kesin tahminden sonraki günler eklenir, üyeler ortalanır', () {
+      final w = parseOpenMeteo(
         place: _tokyo,
-        current: _fixture('owm_current_tokyo'),
-        forecast: _fixture('owm_forecast_tokyo'),
-        uvIndex: 3,
+        json: _openMeteo,
+        seasonal: seasonal,
       );
-    });
-
-    test('saatler cihazın değil şehrin saat dilimiyle', () {
-      expect(w.timezoneOffset, const Duration(hours: 9));
-      // Anlık veri 12:00 JST; ilk tahmin dilimi 15:00 JST.
-      expect(w.hourly.map((h) => h.time).take(3), ['Şimdi', '15:00', '18:00']);
-      expect(w.hourly, hasLength(8));
-    });
-
-    test('"Şimdi" anlık veriden gelir, yağış ihtimali ilk dilimden', () {
-      expect(w.hourly.first.temp, 15); // 14.6
-      expect(w.hourly.first.condition, WeatherCondition.clear);
-      expect(w.rainProbability, 35);
-    });
-
-    test('günler şehrin takvimine göre gruplanır', () {
-      expect(w.daily.first.day, 'Bugün');
-      expect(w.daily.first.date, '14 Ara');
-      expect(w.daily[1].day, 'Sal');
-      expect(w.daily[1].date, '15 Ara');
+      // Kesin tahmin 16 Ara'da bitiyor: 17 ve 18 Ara eğilim günü.
       expect(w.daily, hasLength(5));
+      final trend = w.daily.where((d) => d.isTrend).toList();
+      expect(trend.map((d) => d.date), ['17 Ara', '18 Ara']);
+      expect(trend.first.high, 13);
+      expect(trend.first.low, 4);
+      expect(trend.first.condition, WeatherCondition.snow);
+      expect(trend.first.hours, isEmpty);
+      expect(w.daily.take(3).any((d) => d.isTrend), isFalse);
     });
 
-    test('günlük durum öğlene en yakın dilimden alınır', () {
-      // 15 Ara: gece dilimleri yağmurlu, 12:00 açık.
-      expect(w.daily[1].condition, WeatherCondition.clear);
+    test('mevsimsel veri yoksa yalnız kesin tahmin', () {
+      expect(seasonalTrend(null, after: '2026-12-16'), isEmpty);
     });
+  });
 
-    test('bugünün en yükseği anlık sıcaklığı da kapsar', () {
-      // Kalan dilimlerin en yükseği 12.5; anlık 14.6.
-      expect(w.daily.first.high, 15);
-      expect(w.high, 15);
-      expect(w.low, 8);
-    });
-
-    test('birimler sayısal ve doğru', () {
-      expect(w.windKmh, closeTo(18.0, 0.01)); // 5 m/s
-      expect(w.windDirection, 'Doğu');
-      expect(w.pressureHpa, 1018);
-      expect(w.visibilityKm, 10);
-      expect(w.uvIndex, 3);
-      expect(
-        w.sunset.difference(w.sunrise),
-        const Duration(hours: 9, minutes: 30),
-      );
-    });
-
-    test('çiğ noktası Magnus formülüyle', () {
-      expect(dewPointC(20, 50), closeTo(9.3, 0.2));
-      expect(dewPointC(30, 70), closeTo(23.9, 0.2));
-      expect(w.dewPoint, closeTo(dewPointC(15, 50), 0.001));
-    });
+  test('çiğ noktası Magnus formülüyle', () {
+    expect(dewPointC(20, 50), closeTo(9.3, 0.2));
+    expect(dewPointC(30, 70), closeTo(23.9, 0.2));
   });
 
   group('HTTP hataları', () {
@@ -165,31 +146,22 @@ void main() {
           apiKey: 'test-key',
         );
 
-    test('key yoksa Open-Meteo kullanılır', () async {
-      final hosts = <String>[];
+    test('tahmin anahtar olsa da Open-Meteo\'dan gelir', () async {
+      final hosts = <String>{};
       final s = WeatherService(
         client: MockClient((r) async {
           hosts.add(r.url.host);
-          return http.Response(jsonEncode(_openMeteo), 200);
-        }),
-        apiKey: '',
-      );
-      expect(s.hasApiKey, isFalse);
-      final w = await s.fetchWeather(_tokyo);
-      expect(hosts, ['api.open-meteo.com']);
-      expect(w.source, 'Open-Meteo');
-    });
-
-    test('OWM 401 verirse Open-Meteo yedeğine geçer', () async {
-      final s = WeatherService(
-        client: MockClient(
-          (r) async => r.url.host == 'api.open-meteo.com'
+          return r.url.host == 'api.open-meteo.com'
               ? http.Response(jsonEncode(_openMeteo), 200)
-              : http.Response('{"cod":401}', 401),
-        ),
+              : http.Response('fail', 500);
+        }),
         apiKey: 'test-key',
       );
-      expect((await s.fetchWeather(_tokyo)).source, 'Open-Meteo');
+      final w = await s.fetchWeather(_tokyo);
+      expect(hosts, {'api.open-meteo.com', 'seasonal-api.open-meteo.com'});
+      expect(w.source, 'Open-Meteo');
+      // Mevsimsel servis düşerse liste kesin tahminle kalır.
+      expect(w.daily.any((d) => d.isTrend), isFalse);
     });
 
     test('ilçeler tek istekte, sırayla', () async {
@@ -270,24 +242,6 @@ void main() {
       final places = await s.searchPlaces('istanbul');
       expect(places.single.name, 'İstanbul');
       expect(places.single.state, 'İstanbul');
-    });
-
-    test('UV servisi düşerse hava durumu yine gelir, UV null', () async {
-      final s = service((r) {
-        if (r.url.host == 'api.open-meteo.com') {
-          return http.Response('fail', 500);
-        }
-        final name = r.url.path.endsWith('forecast')
-            ? 'owm_forecast_tokyo'
-            : 'owm_current_tokyo';
-        return http.Response.bytes(
-          utf8.encode(jsonEncode(_fixture(name))),
-          200,
-        );
-      });
-      final w = await s.fetchWeather(_tokyo);
-      expect(w.uvIndex, isNull);
-      expect(w.city, 'Tokyo');
     });
   });
 }

@@ -53,9 +53,18 @@ abstract final class Fmt {
     return names[((deg % 360 + 22.5) ~/ 45) % 8];
   }
 
+  /// `2026-12-14`
+  static String isoDate(DateTime d) => d.toIso8601String().substring(0, 10);
+
   /// `07:05`
   static String hourMinute(DateTime d) =>
       '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  /// `9 sa 46 dk`, `25 dk`
+  static String duration(Duration d) {
+    final h = d.inHours, m = d.inMinutes % 60;
+    return h == 0 ? '$m dk' : '$h sa $m dk';
+  }
 
   static String windSpeed(double kmh) => '${kmh.round()} km/sa';
 

@@ -10,12 +10,16 @@ class MetricCard extends StatelessWidget {
     required this.value,
     required this.icon,
     this.subtext = '',
+    this.graphic,
   });
 
   final String label;
   final String value;
   final String subtext;
   final IconData icon;
+
+  /// Verilirse değer metni yerine gösterilir (gauge, pusula); [value] ekran okuyucuya kalır.
+  final Widget? graphic;
 
   @override
   Widget build(BuildContext context) {
@@ -40,11 +44,17 @@ class MetricCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            value,
-            style: AppText.metricValue,
-            overflow: TextOverflow.ellipsis,
-          ),
+          if (graphic case final g?)
+            Semantics(
+              label: value,
+              child: ExcludeSemantics(child: g),
+            )
+          else
+            Text(
+              value,
+              style: AppText.metricValue,
+              overflow: TextOverflow.ellipsis,
+            ),
           if (subtext.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(

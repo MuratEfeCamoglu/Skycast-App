@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'controllers/settings_controller.dart';
 import 'controllers/weather_controller.dart';
 import 'models/weather_models.dart';
 import 'screens/weatherscreen.dart';
@@ -7,22 +8,74 @@ import 'screens/forecast.dart';
 import 'screens/locations.dart';
 import 'screens/details.dart';
 import 'theme/app_theme.dart';
+import 'theme/weather_ambience.dart';
 import 'widgets/floating_tab_bar.dart';
+import 'widgets/skeleton.dart';
+import 'widgets/weather_effects.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key});
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  final _settings = SettingsController();
+
+  @override
+  void initState() {
+    super.initState();
+    _settings.load();
+  }
+
+  @override
+  void dispose() {
+    _settings.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Skycast Weather',
-      debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(),
-      home: const MainShell(),
+    return ListenableBuilder(
+      listenable: _settings,
+      builder: (context, _) => MaterialApp(
+        title: 'Skycast Weather',
+        debugShowCheckedModeBanner: false,
+        theme: buildAppTheme(AppPalette.light, Brightness.light),
+        darkTheme: buildAppTheme(AppPalette.dark, Brightness.dark),
+        // Kullanıcı seçimi (Ayarlar) ya da sistem; palet anında değişir
+        // (MainShell yeniden kurar).
+        themeMode: _settings.themeMode,
+        themeAnimationDuration: Duration.zero,
+        // Erişilebilirlik tercihleri tüm uygulamaya; hava efektleri her
+        // şeyin (sayfalar, sekme çubuğu, sayfa kağıtları) üstünde.
+        builder: (context, child) {
+          // Palet burada, tüm sayfalardan (açılan Ayarlar dahil) önce seçilir.
+          AppColors.palette = Theme.of(context).brightness == Brightness.dark
+              ? AppPalette.dark
+              : AppPalette.light;
+          return SettingsScope(
+            settings: _settings,
+            child: MediaQuery(
+              data: _settings.apply(MediaQuery.of(context)),
+              child: Stack(
+                children: [
+                  child!,
+                  Positioned.fill(
+                    child: WeatherEffects(enabled: _settings.weatherEffects),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+        home: const MainShell(),
+      ),
     );
   }
 }
@@ -34,9 +87,23 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell>
+    with SingleTickerProviderStateMixin {
   int _currentIndex = 0;
   final _controller = WeatherController();
+
+  /// Sekme değişiminde yeni sayfa belirerek gelir.
+  late final _tabFade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    value: 1,
+  );
+
+  void _selectTab(int index) {
+    if (index == _currentIndex) return;
+    setState(() => _currentIndex = index);
+    if (!MediaQuery.disableAnimationsOf(context)) _tabFade.forward(from: 0);
+  }
 
   @override
   void initState() {
@@ -47,11 +114,12 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _controller.dispose();
+    _tabFade.dispose();
     super.dispose();
   }
 
   void _handleSelectCity(SavedLocation location) {
-    setState(() => _currentIndex = 0);
+    _selectTab(0);
     _controller.load(location.place);
   }
 
@@ -64,34 +132,102 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _buildShell() {
+    // Palet MaterialApp.builder'da seçilir; burada yalnızca yeniden kurulum anahtarı.
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final data = _controller.data;
     final isLoading = _controller.isLoading;
     final errorMessage = _controller.error;
 
+    final skeleton = _controller.showSkeleton;
+    final ambience = skeleton
+        ? null
+        : Ambience(data.condition, isNight: data.isNight);
+    // Kurulum sırasında dinleyicileri tetiklememek için kare sonunda.
+    if (Ambience.current.value != ambience) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => Ambience.current.value = ambience,
+      );
+    }
+    // İskeletten içeriğe çapraz geçiş.
+    Widget dataPage(Widget page) => AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 300),
+      child: skeleton
+          ? const SkeletonScreen(key: ValueKey('skeleton'))
+          : KeyedSubtree(key: const ValueKey('page'), child: page),
+    );
+
     final List<Widget> pages = [
-      WeatherScreen(
-        data: data,
-        place: _controller.place,
-        isLoading: isLoading,
-        onSelectPlace: _controller.load,
-        loadDistricts: _controller.districtWeather,
+      dataPage(
+        WeatherScreen(
+          data: data,
+          place: _controller.place,
+          isLoading: isLoading,
+          onSelectPlace: _controller.load,
+          loadDistricts: _controller.districtWeather,
+          onRefresh: _controller.refresh,
+        ),
       ),
-      ForecastScreen(data: data, isLoading: isLoading),
+      dataPage(
+        ForecastScreen(
+          data: data,
+          isLoading: isLoading,
+          onRefresh: _controller.refresh,
+        ),
+      ),
       LocationsScreen(
         savedLocations: _controller.savedLocations,
         onAddCity: _controller.addCity,
+        onAddPlace: _controller.addPlace,
+        onSuggest: _controller.suggest,
+        onReorder: _controller.reorder,
         onSelectCity: _handleSelectCity,
         onRemove: _controller.remove,
+        onRefresh: _controller.refreshSaved,
       ),
-      DetailsScreen(data: data, place: _controller.place, isLoading: isLoading),
+      dataPage(
+        DetailsScreen(
+          data: data,
+          isLoading: isLoading,
+          onRefresh: _controller.refresh,
+        ),
+      ),
     ];
 
+    // Parlaklık değişince sayfalar yeniden kurulur: sabit (const) widget'lar
+    // ve painter'lar da yeni paleti okur. Veri ve seçili sekme korunur.
+    return KeyedSubtree(
+      key: ValueKey(dark),
+      child: _Backdrop(
+        ambience: ambience,
+        child: _scaffold(pages, errorMessage, ambience),
+      ),
+    );
+  }
+
+  Widget _scaffold(
+    List<Widget> pages,
+    String? errorMessage,
+    Ambience? ambience,
+  ) {
     return Scaffold(
       // İçerik yüzen sekme çubuğunun altından kayar.
       extendBody: true,
       body: Stack(
         children: [
-          pages[_currentIndex],
+          // Tüm sekmeler canlı kalır (scroll konumu korunur); gizlilerin
+          // tekrar eden animasyonları TickerMode ile durur.
+          FadeTransition(
+            opacity: _tabFade,
+            child: IndexedStack(
+              index: _currentIndex,
+              children: [
+                for (final (i, page) in pages.indexed)
+                  TickerMode(enabled: i == _currentIndex, child: page),
+              ],
+            ),
+          ),
           // API uyarı mesajı
           if (errorMessage != null)
             Positioned(
@@ -99,10 +235,13 @@ class _MainShellState extends State<MainShell> {
               left: 0,
               right: 0,
               child: SafeArea(
+                // Başlık çubuğunun altında: Ayarlar düğmesini örtmez.
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    kToolbarHeight + 4,
+                    16,
+                    8,
                   ),
                   child: Material(
                     elevation: 4,
@@ -148,16 +287,71 @@ class _MainShellState extends State<MainShell> {
             ),
         ],
       ),
-      bottomNavigationBar: FloatingTabBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        items: const [
-          FloatingTabItem(icon: LucideIcons.sun, label: 'Bugün'),
-          FloatingTabItem(icon: LucideIcons.calendarDays, label: 'Tahmin'),
-          FloatingTabItem(icon: LucideIcons.mapPin, label: 'Konumlar'),
-          FloatingTabItem(icon: LucideIcons.gauge, label: 'Detaylar'),
-        ],
+      // Sekme çubuğu çok büyük yazıda taşmasın.
+      bottomNavigationBar: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.2,
+        child: FloatingTabBar(
+          currentIndex: _currentIndex,
+          onTap: _selectTab,
+          items: [
+            // "Bugün" simgesi seçili ilin anlık havasını gösterir.
+            FloatingTabItem(
+              icon:
+                  ambience?.condition.icon(isNight: ambience.isNight) ??
+                  LucideIcons.cloudSun,
+              label: 'Bugün',
+            ),
+            const FloatingTabItem(
+              icon: LucideIcons.calendarRange,
+              label: 'Tahmin',
+            ),
+            const FloatingTabItem(
+              icon: LucideIcons.mapPinned,
+              label: 'Konumlar',
+            ),
+            const FloatingTabItem(
+              icon: LucideIcons.chartSpline,
+              label: 'Detaylar',
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Uygulama zemini: seçili ilin havasına göre yumuşak renk tonu, geçişli.
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.ambience, required this.child});
+
+  final Ambience? ambience;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = AppColors.background;
+    final dark = AppColors.palette == AppPalette.dark;
+    final tint = ambience?.tint;
+    final top = tint == null
+        ? base
+        : Color.lerp(base, tint, dark ? 0.32 : 0.26)!;
+    final mid = tint == null
+        ? base
+        : Color.lerp(base, tint, dark ? 0.12 : 0.08)!;
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 1200),
+      curve: Curves.easeInOut,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, mid, base],
+          stops: const [0, 0.45, 1],
+        ),
+      ),
+      child: child,
     );
   }
 }

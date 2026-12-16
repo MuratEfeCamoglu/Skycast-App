@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/weather_condition.dart';
 import '../models/weather_models.dart';
@@ -56,12 +57,20 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
   void _resolve() {
     final service = PlacePhotoService.instance;
     final place = widget.place;
+    bool stillCurrent() =>
+        mounted &&
+        widget.place.id == place.id &&
+        widget.place.name == place.name;
     _photo = service.localPhoto(place);
-    if (_photo != null) return;
+    if (_photo != null) {
+      // İlçenin simge yeri varsa gelince il fotoğrafının yerine geçer.
+      service.landmarkPhoto(place).then((photo) {
+        if (photo != null && stillCurrent()) setState(() => _photo = photo);
+      });
+      return;
+    }
     service.onlinePhoto(place).then((photo) {
-      if (mounted && widget.place.id == place.id) {
-        setState(() => _photo = photo);
-      }
+      if (stillCurrent()) setState(() => _photo = photo);
     });
   }
 
@@ -121,23 +130,71 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
             ),
           ),
           widget.child,
-          if (widget.showCredit && photo != null && photo.credit.isNotEmpty)
+          if (photo != null &&
+              (photo.caption != null ||
+                  (widget.showCredit && photo.credit.isNotEmpty)))
             Positioned(
               right: 12,
               bottom: 6,
               left: 12,
-              child: Text(
-                photo.credit,
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 9,
-                  color: Colors.white.withValues(alpha: 0.75),
-                ),
+              child: Row(
+                children: [
+                  if (photo.caption case final caption?)
+                    _Caption(caption, key: ValueKey(caption)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.showCredit ? photo.credit : '',
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.white.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Görseldeki yerin adı: alt satırda, atfın solunda küçük etiket.
+class _Caption extends StatelessWidget {
+  const _Caption(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Görsel: $text',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.32),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.mapPin, size: 10, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              text,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
