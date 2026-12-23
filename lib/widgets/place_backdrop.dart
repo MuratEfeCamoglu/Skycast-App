@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -18,6 +20,7 @@ class PlaceBackdrop extends StatefulWidget {
     this.borderRadius = BorderRadius.zero,
     this.showCredit = true,
     this.kenBurns = true,
+    this.gallery = false,
   });
 
   final GeoPlace place;
@@ -32,17 +35,36 @@ class PlaceBackdrop extends StatefulWidget {
   /// Hafif yakınlaşma (1.0 → 1.06, 20 sn). Hareket azaltma açıksa yapılmaz.
   final bool kenBurns;
 
+  /// Birden çok fotoğraf varsa kendiliğinden ve yana kaydırarak değişir.
+  /// Kapalıyken yalnızca ilk fotoğraf gösterilir.
+  final bool gallery;
+
   @override
   State<PlaceBackdrop> createState() => _PlaceBackdropState();
 }
 
 class _PlaceBackdropState extends State<PlaceBackdrop> {
-  PlacePhoto? _photo;
+  static const _interval = Duration(seconds: 8);
+
+  List<PlacePhoto> _photos = const [];
+  int _index = 0;
+  Timer? _timer;
+  bool _autoPlay = false;
 
   @override
   void initState() {
     super.initState();
     _resolve();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Gizli sekmede ve "hareketi azalt" açıkken kendiliğinden değişmez.
+    _autoPlay =
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    _schedule();
   }
 
   @override
@@ -54,6 +76,12 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
     }
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
   void _resolve() {
     final service = PlacePhotoService.instance;
     final place = widget.place;
@@ -61,26 +89,67 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
         mounted &&
         widget.place.id == place.id &&
         widget.place.name == place.name;
-    _photo = service.localPhoto(place);
-    if (_photo != null) {
-      // İlçenin simge yeri varsa gelince il fotoğrafının yerine geçer.
-      service.landmarkPhoto(place).then((photo) {
-        if (photo != null && stillCurrent()) setState(() => _photo = photo);
+    void show(List<PlacePhoto> photos) {
+      if (!stillCurrent() || photos.isEmpty) return;
+      setState(() {
+        _photos = widget.gallery ? photos : photos.take(1).toList();
+        _index = 0;
       });
-      return;
+      _schedule();
     }
-    service.onlinePhoto(place).then((photo) {
-      if (stillCurrent()) setState(() => _photo = photo);
+
+    final local = service.localPhoto(place);
+    _photos = [?local];
+    _index = 0;
+    _schedule();
+    if (local != null) {
+      // İlçe fotoğrafları gelince il fotoğrafının yerine geçer.
+      service.gallery(place).then(show);
+    } else {
+      service.onlinePhoto(place).then((photo) => show([?photo]));
+    }
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    if (_autoPlay && _photos.length > 1) {
+      _timer = Timer(_interval, () => _step(1));
+    }
+  }
+
+  /// Sıradaki fotoğraf önce indirilir, sonra gösterilir; açılamayan atlanır.
+  Future<void> _step(int by) async {
+    _timer?.cancel();
+    final photos = _photos;
+    if (photos.length < 2) return;
+    final next = (_index + by) % photos.length;
+    var failed = false;
+    await precacheImage(
+      photos[next].image,
+      context,
+      onError: (_, _) => failed = true,
+    );
+    if (!mounted || !identical(photos, _photos)) return;
+    setState(() {
+      if (failed) {
+        final current = photos[_index];
+        _photos = [...photos]..removeAt(next);
+        _index = _photos.indexOf(current);
+      } else {
+        _index = next;
+      }
     });
+    _schedule();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = widget.condition.gradient(isNight: widget.isNight);
     final reduceMotion = MediaQuery.of(context).disableAnimations;
-    final photo = _photo;
+    final photo = _photos.isEmpty ? null : _photos[_index];
+    final many = _photos.length > 1;
 
-    return ClipRRect(
+    final card = ClipRRect(
       borderRadius: widget.borderRadius,
       child: Stack(
         fit: StackFit.passthrough,
@@ -98,7 +167,7 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
           ),
           Positioned.fill(
             child: AnimatedSwitcher(
-              duration: Duration(milliseconds: reduceMotion ? 0 : 400),
+              duration: Duration(milliseconds: reduceMotion ? 0 : 700),
               // Varsayılan yerleşim gevşek boyut verir; fotoğraf tüm alanı kaplamalı.
               layoutBuilder: (current, previous) => Stack(
                 fit: StackFit.expand,
@@ -130,6 +199,13 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
             ),
           ),
           widget.child,
+          if (many)
+            Positioned(
+              top: 9,
+              left: 0,
+              right: 0,
+              child: _Dots(count: _photos.length, index: _index),
+            ),
           if (photo != null &&
               (photo.caption != null ||
                   (widget.showCredit && photo.credit.isNotEmpty)))
@@ -159,6 +235,50 @@ class _PlaceBackdropState extends State<PlaceBackdrop> {
             ),
         ],
       ),
+    );
+    if (!many) return card;
+    return Semantics(
+      container: true,
+      label: 'Fotoğraf ${_index + 1} / ${_photos.length}',
+      onIncrease: () => _step(1),
+      onDecrease: () => _step(-1),
+      child: GestureDetector(
+        onHorizontalDragEnd: (d) {
+          final v = d.primaryVelocity ?? 0;
+          if (v.abs() > 80) _step(v < 0 ? 1 : -1);
+        },
+        child: card,
+      ),
+    );
+  }
+}
+
+/// Kaçıncı fotoğrafta olunduğunu gösteren noktalar.
+class _Dots extends StatelessWidget {
+  const _Dots({required this.count, required this.index});
+
+  final int count;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 250),
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            width: i == index ? 16 : 5,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: i == index ? 0.95 : 0.45),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+      ],
     );
   }
 }

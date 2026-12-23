@@ -225,6 +225,7 @@ class WeatherHero extends StatelessWidget {
             ),
           ),
           child: PlaceBackdrop(
+            gallery: true,
             place: place,
             condition: data.condition,
             isNight: data.isNight,

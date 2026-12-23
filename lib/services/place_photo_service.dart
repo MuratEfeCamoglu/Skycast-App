@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:http/http.dart' as http;
@@ -21,8 +22,9 @@ class PlacePhoto {
 }
 
 /// Bir konumun fotoğrafını bulur:
-/// 0. İlçe → seçilmiş simge yerin ya da ilçe maddesinin Vikipedi/Wikidata
-///    görseli ([landmarkFor]); yüklenene ya da bulunamazsa il fotoğrafı kalır.
+/// 0. İlçe → [gallery]: hazır dizindeki meydan, manzara ve simge yer
+///    fotoğrafları; dizinde yoksa ilçe maddesinin görseli ([landmarkFor]).
+///    Yüklenene ya da bulunamazsa il fotoğrafı kalır.
 /// 1. Türkiye ili → uygulamaya gömülü fotoğraf (çevrimdışı çalışır).
 /// 2. Diğerleri → Vikipedi özetindeki ana görsel (tr, yoksa en), önbellekli.
 /// 3. İkisi de yoksa null: çağıran hava durumu gradyanını gösterir.
@@ -43,6 +45,51 @@ class PlacePhotoService {
       provincePhotoCredits[province.plate] ?? '',
     );
   }
+
+  /// `tool/build_district_photos.py` ile üretilen dizin:
+  /// plaka → ilçe → `[dosya, atıf, etiket?]` listesi.
+  static const indexPath = 'assets/district_photos.json';
+  Future<Map<String, dynamic>>? _index;
+
+  Future<Map<String, dynamic>> _loadIndex() async {
+    try {
+      return jsonDecode(await rootBundle.loadString(indexPath))
+          as Map<String, dynamic>;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// İl ya da ilçenin fotoğrafları, en temsili olan önce. İl merkezinde ilk
+  /// sırada gömülü il fotoğrafı vardır. Türkiye dışında boş.
+  Future<List<PlacePhoto>> gallery(GeoPlace place) async {
+    final province = provinceFor(place);
+    if (province == null) return const [];
+    final name = normalizeTr(place.name);
+    final districts =
+        (await (_index ??= _loadIndex()))['${province.plate}'] as Map? ??
+        const {};
+    final photos = <PlacePhoto>[
+      if (name == normalizeTr(province.name)) ?localPhoto(place),
+      for (final e in districts.entries)
+        if (normalizeTr(e.key as String) == name)
+          for (final p in (e.value as List).cast<List<dynamic>>())
+            PlacePhoto(
+              CachedNetworkImageProvider(_commonsUrl(p[0] as String)),
+              '${p[1]} · Wikimedia Commons',
+              caption: p.length > 2 ? p[2] as String : e.key as String,
+            ),
+    ];
+    if (photos.isNotEmpty) return photos;
+    final landmark = await landmarkPhoto(place);
+    return [?landmark];
+  }
+
+  static String _commonsUrl(String file) => Uri.https(
+    'commons.wikimedia.org',
+    '/wiki/Special:FilePath/$file',
+    {'width': '1280'},
+  ).toString();
 
   /// İlçenin simge yerinin görseli; tanımlı değilse ya da alınamazsa null.
   Future<PlacePhoto?> landmarkPhoto(GeoPlace place) {
@@ -90,11 +137,7 @@ class PlacePhotoService {
       final file = item == null ? null : await _wikidataImage(item);
       if (file == null || !_looksLikePhoto(file)) return null;
       return PlacePhoto(
-        CachedNetworkImageProvider(
-          Uri.https('commons.wikimedia.org', '/wiki/Special:FilePath/$file', {
-            'width': '1280',
-          }).toString(),
-        ),
+        CachedNetworkImageProvider(_commonsUrl(file)),
         'Görsel: Wikimedia Commons',
         caption: landmark.title,
       );
